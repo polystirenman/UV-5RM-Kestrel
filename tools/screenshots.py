@@ -278,8 +278,6 @@ class Scenes:
         r.press("6", after_ms=600)
 
     def dtmf(self, r):
-        r.hold("7", after_ms=1500)           # dual watch: the digits show in B
-        r.run_ms(3000)
         r.press("*", after_ms=300)
         r.keys("5551234", after_ms=150)
 
@@ -344,18 +342,16 @@ class Scenes:
         r.keys(sat_date(self.sats_txt), after_ms=150)
         r.keys("1426", after_ms=150)
 
-    # The Scanner in v1.0.1 opens its hits on 0 and its setup on 7 (its key
-    # bar says the reverse).
     def scanner_setup(self, r):
         self.open_app(r, "scanner")
-        r.press("7", after_ms=1500)
+        r.press("0", after_ms=1500)
 
     def scanner_hits(self, r):
         r.rf.signals = TRAFFIC
         self.open_app(r, "scanner")
         r.press("MENU", after_ms=200)
         r.run_ms(45000)
-        r.press("0", after_ms=1500)
+        r.press("7", after_ms=1500)
 
     def fm_list(self, r):
         self.open_app(r, "fm")

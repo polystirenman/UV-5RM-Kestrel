@@ -1,6 +1,6 @@
 # Kestrel user manual
 
-For Kestrel v1.0.1 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+For Kestrel v1.0.2 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
 the main screen, the keys, scanning, every setting and all nine apps. Installing the firmware is
 in [INSTALL.md](INSTALL.md).
 
@@ -25,8 +25,7 @@ screens with your own channels.
 13. [Apps](#13-apps)
 14. [Working with a computer](#14-working-with-a-computer)
 15. [Troubleshooting](#15-troubleshooting)
-16. [Known issues in v1.0.1](#16-known-issues-in-v101)
-17. [Reference tables](#17-reference-tables)
+16. [Reference tables](#16-reference-tables)
 
 ## 1. Keys and conventions
 
@@ -377,8 +376,8 @@ The last ten VFO frequencies where the squelch opened, newest first. **UP / DOWN
 
 ### DTMF (`*`)
 
-Press **\*** and type up to 16 digits to send; they show in card B (see
-[known issues](#16-known-issues-in-v101)). Keys other than digits give the other DTMF symbols:
+Press **\*** and type up to 16 digits to send; they show in the active card, in place of the
+frequency. Keys other than digits give the other DTMF symbols:
 **MENU** A, **UP** B, **DOWN** C, **EXIT** D, **\*** \*, **#** #. Press **PTT**: the digits are
 sent at the start of the transmission. **Hold EXIT** cancels.
 
@@ -490,7 +489,7 @@ Saved with the channel the active side is on (or with its VFO).
 
 | Item | Values | Notes |
 |---|---|---|
-| Backlight | OFF, 5S, 10S, 15S, 20S | Time before the backlight goes off; OFF here means it **stays on** |
+| Backlight | Always, 5S, 10S, 15S, 20S | Time before the backlight goes off, or always on |
 | Auto lock | OFF, 5S, 10S, 15S | Lock the keys after this long without a key |
 | Theme | Normal, RED, Blue, Green, Amber, Mono | Same as `#` `4` |
 | Time zone | UTC−12 … UTC+14 | Local time = UTC + this |
@@ -500,13 +499,14 @@ Saved with the channel the active side is on (or with its VFO).
 
 <img src="screenshots/settings-keys.png" width="240" alt="Keys">
 
-What the side keys and BAND do, for a press and for a hold:
+What the side keys do for a press and for a hold, and BAND for a hold (a press of BAND always
+opens the band list):
 
 | Item | Default |
 |---|---|
 | S1 short / S1 long | Text / None |
 | S2 short / S2 long | Light / None |
-| Band short / Band long | Scan / None |
+| Band long | None |
 
 The functions:
 
@@ -522,8 +522,6 @@ The functions:
 | Power | HIGH → LOW → MID |
 | Light | Flashlight on / off |
 | Reverse | Swap TX and RX frequencies |
-
-A press of **BAND** always opens the band list; *Band short* only takes effect when set to TX tone.
 
 ### ANI
 
@@ -593,7 +591,7 @@ The number in the list is one more than the app's install slot (Settings is slot
   frequency.
 - **EXIT** leaves.
 
-**Editing** a channel: **UP / DOWN** pick a field, **MENU** changes it, **UP / DOWN** set the value,
+**Editing** a channel (its number at the top, as on the main screen): **UP / DOWN** pick a field, **MENU** changes it, **UP / DOWN** set the value,
 **MENU** keeps it, **EXIT** undoes it.
 
 | Field | Notes |
@@ -815,7 +813,7 @@ squelch gets a longer look before it counts as a hit. On a hit the audio opens a
 | \* | Skip this frequency from now on |
 | Hold 5 | Save the frequency to the first free channel |
 | # | Tune the VFO there and leave |
-| 0 / 7 | Setup / hits (swapped in v1.0.1, see [known issues](#16-known-issues-in-v101)) |
+| 0 / 7 | Setup / hits |
 | EXIT | Leave |
 
 **Bands:** 2m ham, 2m repeater outputs, 2m satellite, 70cm ham, 70cm repeater outputs, 70cm
@@ -897,19 +895,7 @@ CSV's Mode column sets FM, AM or USB per channel.
 | Everything is red or one colour | A theme: `#` `4` until normal |
 | An app or computer tool gets no answer | The radio must be on at the main screen, not in an app; push the cable in fully |
 
-## 16. Known issues in v1.0.1
-
-- **DTMF digits are only visible with dual watch on.** They are drawn in card B, which the
-  settings tiles replace when dual watch is off. They are still sent.
-- **Scanner: 0 and 7 are swapped.** 0 opens the hit list and 7 opens setup; the key bar says the
-  reverse.
-- **Channels: the editor's title counts from 0.** It shows `CH001` for the channel the main screen
-  calls 002.
-- **Settings → Display → Backlight `OFF` means always on,** not off.
-- **Satellite's Set UTC page:** its hint line overlaps the key bar at the bottom.
-- **Settings → Keys → Band short** only takes effect when set to TX tone.
-
-## 17. Reference tables
+## 16. Reference tables
 
 ### Frequencies
 

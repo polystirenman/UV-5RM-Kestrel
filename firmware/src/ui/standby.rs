@@ -319,8 +319,10 @@ where
             let freq_changed = p.freq_hz != s.freq_hz;
             let row1_input_changed =
                 is_master && prev.channel_input_len != snap.channel_input_len;
+            // DTMF digits show on the active card: card B is hidden behind
+            // the settings tiles while dual watch is off.
             let dtmf_changed =
-                !is_master && prev.dtmf_dial_active != snap.dtmf_dial_active;
+                is_master && prev.dtmf_dial_active != snap.dtmf_dial_active;
             let chan_changed = (p.is_channel_mode, p.channel_num, p.rx_only, p.prio)
                 != (s.is_channel_mode, s.channel_num, s.rx_only, s.prio);
             if master_changed || tx_changed || row1_input_changed || chan_changed || freq_changed {
@@ -352,13 +354,11 @@ where
                 draw_chips(lcd, app, i, top);
             }
 
-            let row2_input_changed = if is_master {
-                prev.freq_input_len != snap.freq_input_len
-            } else {
-                dtmf_changed
+            let row2_input_changed = is_master
+                && (prev.freq_input_len != snap.freq_input_len
+                    || dtmf_changed
                     || (snap.dtmf_dial_active
-                        && prev.dtmf_dial_len != snap.dtmf_dial_len)
-            };
+                        && prev.dtmf_dial_len != snap.dtmf_dial_len));
             if master_changed || row2_input_changed || freq_changed || chan_changed {
                 draw_freq_row(lcd, app, i, top);
             }
@@ -1018,7 +1018,7 @@ where
     };
     if master && app.freq_input_len() > 0 {
         draw_freq_input(lcd, app, base);
-    } else if !master && app.dtmf_dial_active() {
+    } else if master && app.dtmf_dial_active() {
         draw_dtmf_dial_input(lcd, app, base - 3);
     } else if name_big(app, i) {
         // The name big at the right; with NAME + FREQ the frequency small

@@ -291,7 +291,7 @@ fn short_function(app: &App, key: KeyId) -> u8 {
     match key {
         KeyId::Side1 => app.settings.side1_short,
         KeyId::Side2 => app.settings.side2_short,
-        KeyId::Band => app.settings.band_short,
+        // A press of BAND always opens the band list: no "Band short".
         _ => 0,
     }
 }
