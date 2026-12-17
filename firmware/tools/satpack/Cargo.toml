@@ -1,0 +1,7 @@
+[package]
+name = "mkrec"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[dependencies]
+sgp4mini = { path = "../../sgp4mini" }

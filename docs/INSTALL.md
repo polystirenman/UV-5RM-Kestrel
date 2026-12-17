@@ -1,0 +1,126 @@
+# Installing
+
+> **Read this first.** Once a stock radio is flashed it can't go back, and CHIRP stops working with
+> it. Only flash a radio whose ID screen says `5RHNRFB-YP07` (turn it on while holding **8**).
+
+## What you need
+
+- Python 3 with pyserial: `pip install pyserial` (Windows: `py -m pip install pyserial`)
+- A Baofeng programming cable, pushed **all the way** into the radio's jack
+- A charged battery
+
+Run every command from the top folder of this repository. The examples use `PORT` for the serial
+port:
+
+| System | Port looks like | Python command |
+|---|---|---|
+| Windows | `COM3` (Device Manager → Ports) | `py` |
+| macOS | `/dev/cu.usbserial-XXXX` | `python3` |
+| Linux | `/dev/ttyUSB0` | `python3` |
+
+To list the ports: `python3 -m serial.tools.list_ports`.
+
+## 1. Back up the radio
+
+Flash mode can't read the radio, so back it up first, with the radio on at its main screen.
+
+**Stock radio (first flash):**
+
+```
+mkdir my-backup
+python3 tools/radio_read.py PORT my-backup/factory_memory.img
+```
+
+**Radio already running this firmware (or UV-5RM-Radio-Mod):**
+
+```
+python3 tools/backup_radio.py PORT my-backup
+```
+
+This saves the channels, the settings and the list of installed apps, then restarts the radio.
+If either one doesn't answer, turn the radio off and on and try again.
+
+## 2. Enter flash mode
+
+1. Turn the radio **off**.
+2. Hold **both small side buttons** next to PTT (not PTT itself).
+3. Turn the radio **on**. The screen stays **black**: that's flash mode. Let go.
+
+Check that the bootloader answers. This only sends a handshake and writes nothing:
+
+```
+python3 tools/bootloader_probe.py PORT
+```
+
+You want `BOOTLOADER ANSWERED`.
+
+## 3. Flash the firmware
+
+```
+python3 tools/flash_bf.py release/firmware.BF PORT 09cc9e825ee112f2
+```
+
+The last argument is the start of the file's SHA-256 (see `release/SHA256SUMS`); the tool refuses a
+file that doesn't match. Wait for `FLASH COMPLETE`. The radio then starts the new firmware.
+
+The bootloader and the radio's calibration area are never written.
+
+## 4. Install the apps
+
+Turn the radio on normally and leave it on its main screen. Then install all nine apps in one go
+(on Windows, put it all on one line without the `\`):
+
+```
+python3 tools/cps_tool.py PORT app \
+  0 release/apps/0-settings.app 1 release/apps/1-channels.app \
+  2 release/apps/2-locator.app 3 release/apps/3-spectrum.app \
+  4 release/apps/4-band-sweep.app 5 release/apps/5-range-check.app \
+  6 release/apps/6-satellite.app 7 release/apps/7-scanner.app \
+  8 release/apps/8-fm-radio.app
+```
+
+Each app is read back and checked after it's written. Keep the slot numbers as shown: the firmware
+opens Spectrum from slot 3 (`#` `7`), and the `#` `5` range is shared with Spectrum and Scanner.
+
+## 5. After flashing
+
+- **Transmit:** if the radio won't transmit, open Settings → All channels → No TX and set it off.
+- **Clock and position:** set the time zone, and your latitude and longitude for Satellite and
+  Locator, in Settings. Satellite asks for the UTC date and time when the clock isn't set.
+
+## Channels from a CHIRP CSV
+
+CHIRP can't talk to the radio any more, but you can still edit channels in CHIRP, export them as CSV
+and load them:
+
+```
+python3 tools/csv2channels.py my-channels.csv channels.bin
+python3 tools/write_channels.py PORT channels.bin
+```
+
+`csv2channels.py` reports anything it couldn't convert. `write_channels.py` **replaces the whole
+channel list**; channels missing from the CSV end up empty. The radio must be on at its main screen.
+
+## Satellites
+
+The Satellite app predicts passes from orbital elements (TLEs) stored on the radio. TLEs go stale
+in a week or two, so refresh them before use:
+
+1. Edit `firmware/tools/satpack/sats.txt`. Each line is
+   `NAME|RX MHz|TX MHz|RX tone|TX tone|TLE line 1|TLE line 2`. Tones are in tenths of Hz (670 =
+   67.0 Hz), 0 means none, and TX 0 means receive only. Current TLEs are on
+   [CelesTrak](https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=tle).
+2. With the radio on its main screen (this needs Rust, see [BUILDING.md](BUILDING.md)):
+
+   ```
+   python3 firmware/tools/push_sat.py firmware/tools/satpack/sats.txt PORT
+   ```
+
+## Troubleshooting
+
+| Problem | Try |
+|---|---|
+| `NO BOOTLOADER RESPONSE` | The screen must be black, not booted normally. Power off, hold **both** side buttons firmly, power on. Push the cable in harder. Check the port. |
+| `could not open port` | Something else has the port: close CHIRP or other terminals, then unplug and replug the cable. |
+| An app or backup command gets no answer | The radio must be on at its main screen, not in a menu or app. Turn it off and on and retry. |
+| `file hash ... != ...` | The `.BF` file isn't the release file. Download it again. |

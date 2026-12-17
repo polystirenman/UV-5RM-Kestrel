@@ -1,0 +1,68 @@
+# Building from source
+
+## Tools
+
+- [Rust](https://rustup.rs). `firmware/rust-toolchain.toml` picks the stable toolchain and adds
+  the `thumbv7em-none-eabi` target.
+- Python 3. Nix users can use `firmware/flake.nix` instead.
+
+## Firmware
+
+```
+cd firmware
+cargo build --release
+python3 ../tools/elf2bin.py target/thumbv7em-none-eabi/release/bf5rh-fw image.bin
+python3 ../tools/wrap.py image.bin firmware.BF
+```
+
+`elf2bin.py` reports how much of the 60 KB firmware area is used. `wrap.py` encrypts the image into
+the `.BF` format the bootloader takes. Flash it as in [INSTALL.md](INSTALL.md), with the first 16
+characters of `shasum -a 256 firmware.BF` as the last argument.
+
+The firmware build is reproducible: this tree gives the same bytes as `release/firmware.BF`.
+
+## Apps
+
+Each app is one to four parts, built separately. A part must fit the 8 KB app area, or 12 KB
+for a part that only computes and then hands over to the next (Satellite's prediction).
+`tools/check_app.py` builds the parts, checks the sizes and packs them into one `.app`:
+
+```
+cd firmware
+python3 tools/check_app.py apps/settings/menu apps/settings/radio apps/settings/system -o settings.app --name Settings
+python3 tools/check_app.py apps/chanmgr -o chanmgr.app --name Channels
+python3 tools/check_app.py apps/locator/view apps/locator/edit -o locator.app --name Locator
+python3 tools/check_app.py apps/spectrum/sweep apps/spectrum/setup apps/spectrum/peaks -o spectrum.app --name Spectrum
+python3 tools/check_app.py apps/bandsweep/sweep apps/bandsweep/setup apps/bandsweep/hits -o bandsweep.app --name "Band sweep"
+python3 tools/check_app.py apps/rangecheck/init apps/rangecheck/link -o rangecheck.app --name "Range check"
+python3 tools/check_app.py apps/satellite/list apps/satellite/predict apps/satellite/track -o satellite.app --name Satellite
+python3 tools/check_app.py apps/scanner/scan apps/scanner/setup apps/scanner/hits -o scanner.app --name Scanner
+python3 tools/check_app.py apps/fm -o fm.app --name "FM radio"
+```
+
+The first part listed is the one that starts. Install with `tools/cps_tool.py` (see
+[INSTALL.md](INSTALL.md#4-install-the-apps)).
+
+App builds depend on the folder they're built in: Cargo hashes the path into symbol names, which
+can change the code layout. Apps built elsewhere work the same, but some may not match the release
+files byte for byte.
+
+## Rules the code keeps to
+
+- `firmware/abi/src/lib.rs` is the interface between firmware and apps. Its CRC-32 is the build hash
+  both sides check, so any change to it means rebuilding every app.
+- `firmware/memory.x` keeps the firmware at 60 KB; the bootloader and calibration sit around it.
+- Apps don't use `core::fmt`: it doesn't fit. The processor has no FPU, so floating point and
+  64-bit division are slow and large; only Locator and Satellite's prediction use floats.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `firmware/src` | The firmware: drivers (`drivers/`), radio control (`device/`), main screen (`ui/`), keys and modes (`app/`) |
+| `firmware/apps` | The nine apps |
+| `firmware/abi` | The firmware ↔ app interface |
+| `firmware/sgp4mini` | Small SGP4 orbit propagator used by Satellite and `satpack` |
+| `firmware/tools` | App packing and the satellite table tools |
+| `tools` | Flashing, backup, app install, channel import and image tools |
+| `release` | Ready-built firmware and apps |
