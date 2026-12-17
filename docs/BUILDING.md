@@ -47,6 +47,22 @@ App builds depend on the folder they're built in: Cargo hashes the path into sym
 can change the code layout. Apps built elsewhere work the same, but some may not match the release
 files byte for byte.
 
+## Screenshots
+
+`tools/screenshots.py` runs the firmware and apps in an ARM emulator (`tools/screen_emu.py`, built
+on [Unicorn](https://www.unicorn-engine.org)) and saves each screen as a PNG. It uses demo
+channels, demo signals and a demo position; it never reads a radio.
+
+```sh
+python3 -m pip install unicorn
+python3 tools/screenshots.py release/firmware.BF release/apps docs/screenshots \
+    firmware/tools/satpack/sats.txt
+```
+
+It takes about three minutes. Add scene names (`main_single`, `spectrum`, ...) after the satellite
+list to take only those. The satellite screens need Rust to build the satellite table; leave the
+list out to skip them.
+
 ## Rules the code keeps to
 
 - `firmware/abi/src/lib.rs` is the interface between firmware and apps. Its CRC-32 is the build hash
@@ -64,5 +80,6 @@ files byte for byte.
 | `firmware/abi` | The firmware ↔ app interface |
 | `firmware/sgp4mini` | Small SGP4 orbit propagator used by Satellite and `satpack` |
 | `firmware/tools` | App packing and the satellite table tools |
-| `tools` | Flashing, backup, app install, channel import and image tools |
+| `tools` | Flashing, backup, app install, channel import, image and screenshot tools |
+| `docs/screenshots` | Screenshots made with `tools/screenshots.py` |
 | `release` | Ready-built firmware and apps |
