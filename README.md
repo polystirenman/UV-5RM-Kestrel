@@ -138,6 +138,11 @@ after flashing, check Settings → All channels → No TX.
 - `firmware/at32f421-pac`: peripheral access crate for the AT32F421, Apache-2.0, with its own
   `LICENSE`.
 
+## Donations
+
+Kestrel is free and always will be. If it's useful to you and you'd like to support more work on
+it, donations are welcome by PayPal to **uvb76@icloud.com**. Thank you!
+
 ## License
 
 GPL-3.0, the same as the firmware it's built on. See [LICENSE](LICENSE). Provided as is, with no
