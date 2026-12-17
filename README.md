@@ -141,11 +141,12 @@ after flashing, check Settings → All channels → No TX.
 ## Donations
 
 Kestrel is free and always will be. If it's useful to you and you'd like to support more work on
-it, donations are welcome:
+it, donations are welcome by PayPal:
 
-**[Donate with PayPal](https://www.paypal.com/donate/?business=uvb76%40icloud.com&no_recurring=0&item_name=Kestrel+firmware)**
+1. Open **[PayPal: Send money](https://www.paypal.com/myaccount/transfer/homepage/pay)** and log in.
+2. Send to `uvb76@icloud.com`.
 
-Or send money in PayPal to `uvb76@icloud.com`. Thank you!
+Thank you!
 
 ## License
 
