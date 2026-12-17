@@ -11,6 +11,17 @@ jakegarrett13-afk. See [Credits](#credits).
 > there's no way back to stock, and CHIRP stops working with the radio. A bad flash could brick it.
 > It has been tested on one radio. Use it at your own risk.
 
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/main-single.png" width="240" alt="Main screen, receiving"><br>Main screen, receiving</td>
+<td align="center"><img src="docs/screenshots/spectrum.png" width="240" alt="Spectrum with waterfall"><br>Spectrum with waterfall</td>
+<td align="center"><img src="docs/screenshots/satellite-track.png" width="240" alt="Tracking a satellite pass"><br>Tracking a satellite pass</td>
+</tr>
+</table>
+
+The screenshots are the release firmware and apps running in an emulator with made-up demo data
+([tools/screenshots.py](tools/screenshots.py)), so they show exactly what the radio draws.
+
 ## Check your radio first
 
 This firmware fits only one hardware version. Radios that look the same can have a different chip.
@@ -47,10 +58,36 @@ This firmware fits only one hardware version. Radios that look the same can have
 - **Other keys:** VM switches VFO / channel, A/B switches side, **\*** dials DTMF, hold **\*** locks the
   keys. The side keys are set in Settings → Keys.
 
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/main-dual.png" width="240" alt="Dual watch, B receiving"><br>Dual watch, B receiving</td>
+<td align="center"><img src="docs/screenshots/squelch.png" width="240" alt="Hold 0: live squelch readout"><br>Hold 0: live squelch readout</td>
+<td align="center"><img src="docs/screenshots/theme.png" width="240" alt="One of the six themes"><br>One of the six themes</td>
+</tr>
+</table>
+
 ## Apps
 
 Press **MENU** on the main screen to open the app list. Details and keys are in
 [docs/APPS.md](docs/APPS.md).
+
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/app-list.png" width="240" alt="App list"><br>App list</td>
+<td align="center"><img src="docs/screenshots/settings.png" width="240" alt="Settings"><br>Settings</td>
+<td align="center"><img src="docs/screenshots/channels.png" width="240" alt="Channels"><br>Channels</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/locator.png" width="240" alt="Locator"><br>Locator</td>
+<td align="center"><img src="docs/screenshots/bandsweep.png" width="240" alt="Band sweep"><br>Band sweep</td>
+<td align="center"><img src="docs/screenshots/rangecheck.png" width="240" alt="Range check"><br>Range check</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/satellite.png" width="240" alt="Satellite passes"><br>Satellite passes</td>
+<td align="center"><img src="docs/screenshots/scanner.png" width="240" alt="Scanner, stopped on a signal"><br>Scanner, stopped on a signal</td>
+<td align="center"><img src="docs/screenshots/fm.png" width="240" alt="FM radio"><br>FM radio</td>
+</tr>
+</table>
 
 | Slot | App | What it does |
 |---|---|---|

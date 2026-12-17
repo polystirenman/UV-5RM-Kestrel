@@ -5,6 +5,8 @@ goes back or leaves. Apps that keep settings save them on the radio between uses
 
 ## 0. Settings
 
+<img src="screenshots/settings.png" width="240" alt="Settings">
+
 Every setting, in groups: **This channel** (saved with the channel), **All channels**, **Audio**,
 **Display**, **Keys**, **ANI** and **System**. A help line explains the selected item. Among them:
 narrow width (12.5 or 6.25 kHz), squelch tail removal (STE), colour theme, time zone, transmit
@@ -12,11 +14,15 @@ band lock, your latitude and longitude, and what the side keys do.
 
 ## 1. Channels
 
+<img src="screenshots/channels.png" width="240" alt="Channels">
+
 A list of the radio's channels, grouped in zones. Add (`+ NEW`), edit, name (multi-tap letters on
 the keypad), copy and delete channels; **2** / **8** move the picked channel up or down. Hold **5**
 in a zone to sort its channels by frequency. Deleting asks first.
 
 ## 2. Locator
+
+<img src="screenshots/locator.png" width="240" alt="Locator">
 
 Shows the other station (TO) and you (MY), each as a Maidenhead square and latitude / longitude,
 with the distance and bearing between you and a compass needle. North is up: the radio has no
@@ -29,6 +35,8 @@ compass sensor, so turn it until N faces north.
 MY follows your position from Settings until you set it here.
 
 ## 3. Spectrum
+
+<img src="screenshots/spectrum.png" width="240" alt="Spectrum">
 
 A live spectrum: bars per step with a dBm scale, the strongest signal's frequency on top, a squelch
 line and a waterfall.
@@ -46,6 +54,8 @@ On the main screen, `#` `5` sets a range from A to B and `#` `7` opens Spectrum 
 
 ## 4. Band sweep
 
+<img src="screenshots/bandsweep.png" width="240" alt="Band sweep">
+
 Repeated passes over a whole band, much wider than Spectrum. It keeps a list of the signals it
 finds, how often each was heard and its CTCSS / DCS tone.
 
@@ -59,6 +69,8 @@ finds, how often each was heard and its CTCSS / DCS tone.
 
 ## 5. Range check
 
+<img src="screenshots/rangecheck.png" width="240" alt="Range check">
+
 A link test between two radios running this app on the same frequency. **MENU** sends a ping; the
 other radio measures it and answers with its reading, noise floor, battery and callsign. You see
 both directions: how the other radio heard you (Up) and how you heard it (Down).
@@ -71,12 +83,16 @@ Pings and replies are short data bursts. Send them only where you're allowed to 
 
 ## 6. Satellite
 
+<img src="screenshots/satellite.png" width="240" alt="Satellite"> <img src="screenshots/satellite-track.png" width="240" alt="Satellite">
+
 Upcoming passes for the satellites stored on the radio, sorted by start time, with a countdown. Pick
 one to track it: azimuth, elevation and the uplink and downlink frequencies corrected for Doppler as
 it passes. It needs the UTC time and your position (Settings). Loading and refreshing satellites:
 see [INSTALL.md](INSTALL.md#satellites).
 
 ## 7. Scanner
+
+<img src="screenshots/scanner.png" width="240" alt="Scanner">
 
 Scans a band step by step. A quick look skips quiet steps; a step near the squelch gets a longer
 look before it counts as a hit. On a hit the audio opens and the tone is shown.
@@ -90,6 +106,8 @@ look before it counts as a hit. On a hit the audio opens and the tone is shown.
 The band list includes common bands, the `#` `5` range, and four bands of your own.
 
 ## 8. FM radio
+
+<img src="screenshots/fm.png" width="240" alt="FM radio">
 
 FM broadcast, 87.5–108 MHz.
 
