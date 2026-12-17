@@ -3,6 +3,8 @@
 Press **MENU** on the main screen for the app list. Most apps show their keys on screen. **EXIT**
 goes back or leaves. Apps that keep settings save them on the radio between uses.
 
+This page is a summary. The [user manual](MANUAL.md#13-apps) covers every app screen and key.
+
 ## 0. Settings
 
 <img src="screenshots/settings.png" width="240" alt="Settings">

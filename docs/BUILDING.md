@@ -59,9 +59,9 @@ python3 tools/screenshots.py release/firmware.BF release/apps docs/screenshots \
     firmware/tools/satpack/sats.txt
 ```
 
-It takes about three minutes. Add scene names (`main_single`, `spectrum`, ...) after the satellite
-list to take only those. The satellite screens need Rust to build the satellite table; leave the
-list out to skip them.
+It takes about seven minutes. After the satellite list, `readme` takes only the README's pictures,
+`manual` only the user manual's, and scene names (`main_single`, `spectrum`, ...) only those. The
+satellite screens need Rust to build the satellite table; leave the list out to skip them.
 
 ## Rules the code keeps to
 
@@ -81,5 +81,6 @@ list out to skip them.
 | `firmware/sgp4mini` | Small SGP4 orbit propagator used by Satellite and `satpack` |
 | `firmware/tools` | App packing and the satellite table tools |
 | `tools` | Flashing, backup, app install, channel import, image and screenshot tools |
+| `docs` | Install, apps, building, and the user manual (`MANUAL.md`) |
 | `docs/screenshots` | Screenshots made with `tools/screenshots.py` |
 | `release` | Ready-built firmware and apps |

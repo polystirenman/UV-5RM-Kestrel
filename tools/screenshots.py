@@ -6,7 +6,8 @@ the emulator (screen_emu.py) and saves each screen as a PNG.
 APPS_DIR holds 0-settings.app ... 8-fm-radio.app. SATS.txt is a satellite
 list (firmware/tools/satpack/sats.txt format); without it the Satellite
 screens are skipped. Building its table needs Rust (cargo). SCENE names
-(main_single, spectrum, ...) take only those; see Scenes.ALL.
+(main_single, spectrum, ...) take only those; `readme` and `manual` take the
+pictures of README.md or of docs/MANUAL.md. See Scenes.ALL.
 
 All data is made up: demo channels, demo signals, and a public demo position
 (the Greenwich observatory). Nothing is read from a radio.
@@ -232,9 +233,145 @@ class Scenes:
         r.keys("1011", after_ms=200)
         r.run_ms(2500)
 
-    ALL = ["main_single", "main_dual", "squelch", "theme", "app_list", "settings", "channels",
-           "locator", "spectrum", "bandsweep", "rangecheck", "satellite", "satellite_track",
-           "scanner", "fm"]
+    # --- for docs/MANUAL.md ------------------------------------------------
+
+    def tiles(self, r):
+        r.hold("MENU", after_ms=600)         # quick settings tiles
+
+    def band_menu(self, r):
+        r.press("BAND", after_ms=600)
+
+    def range_input(self, r):
+        r.press("BAND", after_ms=500)
+        r.press("2", after_ms=500)           # Custom
+        r.keys("144000", after_ms=120)
+        r.press("MENU", after_ms=300)
+        r.keys("146", after_ms=120)
+        r.run_ms(300)
+
+    def scan(self, r):
+        r.rf.signals = SIGNALS
+        r.hold("#", after_ms=200)
+        r.run_ms(1500)
+
+    def shortcuts(self, r):
+        r.press("#", after_ms=300)
+
+    def freq_entry(self, r):
+        r.press("VM", after_ms=500)
+        r.keys("1452", after_ms=150)
+        r.run_ms(200)
+
+    def vfo(self, r):
+        r.rf.signals = SIGNALS
+        r.press("VM", after_ms=500)
+        r.keys("145600", after_ms=150)
+        r.run_ms(1500)
+
+    def history(self, r):
+        r.rf.signals = SIGNALS
+        r.press("VM", after_ms=500)
+        for f in ("433500", "156800", "145500", "145600"):
+            r.keys(f, after_ms=150)
+            r.run_ms(1500)
+        r.press("#", after_ms=200)
+        r.press("6", after_ms=600)
+
+    def dtmf(self, r):
+        r.hold("7", after_ms=1500)           # dual watch: the digits show in B
+        r.run_ms(3000)
+        r.press("*", after_ms=300)
+        r.keys("5551234", after_ms=150)
+
+    def toast(self, r):
+        r.hold("1", after_ms=300)            # step
+
+    def settings_groups(self, r):
+        self.open_app(r, "settings")
+
+    def _group(self, r, n):
+        self.open_app(r, "settings")
+        r.press(str(n), after_ms=700)
+
+    def settings_channel(self, r): self._group(r, 1)
+    def settings_audio(self, r): self._group(r, 3)
+    def settings_display(self, r): self._group(r, 4)
+    def settings_keys(self, r): self._group(r, 5)
+    def settings_ani(self, r): self._group(r, 6)
+    def settings_system(self, r): self._group(r, 7)
+
+    def channel_edit(self, r):
+        self.open_app(r, "channels")
+        r.press("DOWN", after_ms=300)
+        r.press("MENU", after_ms=700)
+
+    def locator_edit(self, r):
+        self.locator(r)
+        r.press("MENU", after_ms=800)
+
+    def spectrum_setup(self, r):
+        self.open_app(r, "spectrum")
+        r.run_ms(1500)
+        r.press("MENU", after_ms=1500)
+
+    def spectrum_peaks(self, r):
+        r.rf.signals = SIGNALS
+        self.open_app(r, "spectrum")
+        r.run_ms(6000)
+        r.press("7", after_ms=1500)
+
+    def bandsweep_setup(self, r):
+        self.open_app(r, "bandsweep")
+        r.run_ms(2000)
+        r.press("5", after_ms=1500)
+
+    def bandsweep_hits(self, r):
+        self.bandsweep(r)
+        r.press("7", after_ms=1500)
+
+    def _rc_page(self, r, n):
+        self.open_app(r, "rangecheck")
+        for _ in range(n):
+            r.press("DOWN", after_ms=400)
+        r.run_ms(500)
+
+    def rangecheck_graph(self, r): self._rc_page(r, 1)
+    def rangecheck_stats(self, r): self._rc_page(r, 2)
+    def rangecheck_setup(self, r): self._rc_page(r, 3)
+
+    def satellite_utc(self, r):
+        self.open_app(r, "satellite")
+        r.keys(sat_date(self.sats_txt), after_ms=150)
+        r.keys("1426", after_ms=150)
+
+    # The Scanner in v1.0.1 opens its hits on 0 and its setup on 7 (its key
+    # bar says the reverse).
+    def scanner_setup(self, r):
+        self.open_app(r, "scanner")
+        r.press("7", after_ms=1500)
+
+    def scanner_hits(self, r):
+        r.rf.signals = TRAFFIC
+        self.open_app(r, "scanner")
+        r.press("MENU", after_ms=200)
+        r.run_ms(45000)
+        r.press("0", after_ms=1500)
+
+    def fm_list(self, r):
+        self.open_app(r, "fm")
+        r.hold("MENU", after_ms=3000)        # auto store
+        r.press("*", after_ms=800)
+
+    README = ["main_single", "main_dual", "squelch", "theme", "app_list", "settings", "channels",
+              "locator", "spectrum", "bandsweep", "rangecheck", "satellite", "satellite_track",
+              "scanner", "fm"]
+    MANUAL = ["tiles", "band_menu", "range_input", "scan", "shortcuts", "freq_entry", "vfo",
+              "history", "dtmf", "toast", "settings_groups", "settings_channel", "settings_audio",
+              "settings_display", "settings_keys", "settings_ani", "settings_system",
+              "channel_edit", "locator_edit", "spectrum_setup", "spectrum_peaks",
+              "bandsweep_setup", "bandsweep_hits", "rangecheck_graph", "rangecheck_stats",
+              "rangecheck_setup", "satellite_utc", "scanner_setup", "scanner_hits", "fm_list"]
+    ALL = README + MANUAL
 
 
 def main():
@@ -246,7 +383,9 @@ def main():
         image = os.path.join(t, "image.bin")
         open(image, "wb").write(decrypt_bf(bf))
         sc = Scenes(image, apps_dir, sats)
-        for name in only or Scenes.ALL:
+        groups = {"readme": Scenes.README, "manual": Scenes.MANUAL}
+        names = [n for g in only for n in groups.get(g, [g])] if only else Scenes.ALL
+        for name in names:
             if name.startswith("satellite") and not sats:
                 continue
             r = sc.boot()
