@@ -7,6 +7,8 @@ check and more.
 It is built on [UV-5RM-Radio-Mod](https://github.com/jakegarrett13-afk/UV-5RM-Radio-Mod) by
 jakegarrett13-afk. See [Credits](#credits).
 
+**[User manual](docs/MANUAL.md):** every key, screen, setting and app, with screenshots.
+
 > **Flashing can't be undone.** No copy of the factory firmware is known for this hardware, so
 > there's no way back to stock, and CHIRP stops working with the radio. A bad flash could brick it.
 > It has been tested on one radio. Use it at your own risk.
@@ -69,7 +71,7 @@ This firmware fits only one hardware version. Radios that look the same can have
 ## Apps
 
 Press **MENU** on the main screen to open the app list. Details and keys are in
-[docs/APPS.md](docs/APPS.md).
+[docs/APPS.md](docs/APPS.md) and, in full, in the [user manual](docs/MANUAL.md#13-apps).
 
 <table>
 <tr>

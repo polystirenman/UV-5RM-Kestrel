@@ -84,6 +84,8 @@ opens Spectrum from slot 3 (`#` `7`), and the `#` `5` range is shared with Spect
 
 ## 5. After flashing
 
+How to use the radio from here on: the [user manual](MANUAL.md).
+
 - **Transmit:** if the radio won't transmit, open Settings → All channels → No TX and set it off.
 - **Clock and position:** set the time zone, and your latitude and longitude for Satellite and
   Locator, in Settings. Satellite asks for the UTC date and time when the clock isn't set.
