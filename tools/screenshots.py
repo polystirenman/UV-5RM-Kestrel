@@ -132,10 +132,6 @@ class Scenes:
         if self.sats:
             r.write_nor(0x194000, self.sats)
         r.run_ms(2500)
-        # After power-on the receiver is only tuned on the first change, so
-        # step the channel up and back.
-        r.press("UP", after_ms=300)
-        r.press("DOWN", after_ms=1200)
         return r
 
     @staticmethod

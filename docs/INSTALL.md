@@ -57,7 +57,7 @@ You want `BOOTLOADER ANSWERED`.
 ## 3. Flash the firmware
 
 ```
-python3 tools/flash_bf.py release/firmware.BF PORT 09cc9e825ee112f2
+python3 tools/flash_bf.py release/firmware.BF PORT 37bbe635f185cef7
 ```
 
 The last argument is the start of the file's SHA-256 (see `release/SHA256SUMS`); the tool refuses a

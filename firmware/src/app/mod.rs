@@ -455,6 +455,8 @@ impl<'a> App<'a> {
             utc_frac: 0,
         };
         app.apply_settings_to_hw(syst);
+        // Power on the receiver and tune it: nothing else does until a key.
+        app.apply_watching_to_radio(syst);
         app
     }
 
