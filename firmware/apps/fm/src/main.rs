@@ -802,9 +802,13 @@ fn ascii(v: u16) -> u8 {
 fn draw_rds(api: &Api) {
     let s = st();
     let d = &s.rds;
-    rect(api, 58, STATUS_Y, 100, 10, BLACK);
-    if d.ps_got != 0 {
-        text(api, 60, STATUS_Y, &d.ps, CYAN, BLACK, F6);
+    // Only beside the badge: "No station" and the seek / auto store texts
+    // run past x 58, and draw_stat has already blanked the line for them.
+    if matches!(s.phase, Phase::Idle) && s.station {
+        rect(api, 58, STATUS_Y, 100, 10, BLACK);
+        if d.ps_got != 0 {
+            text(api, 60, STATUS_Y, &d.ps, CYAN, BLACK, F6);
+        }
     }
     rect(api, 0, RT_Y, 160, 10, BLACK);
     let n = d.rt_len as usize;
