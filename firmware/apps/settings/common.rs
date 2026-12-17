@@ -435,7 +435,6 @@ pub enum SettingItem {
     Side1Long,
     Side2Short,
     Side2Long,
-    BandShort,
     BandLong,
     BootMode,
     BootSnd,
@@ -498,9 +497,9 @@ impl SettingsGroup {
             #[cfg(feature = "g_disp")]
             SettingsGroup::Display => &[Abr, AutoLk, Night, Tz, ChDisp],
             #[cfg(feature = "g_keys")]
+            // No "Band short": a press of BAND always opens the band list.
             SettingsGroup::Keys => &[
-                Side1Short, Side1Long, Side2Short, Side2Long, BandShort,
-                BandLong,
+                Side1Short, Side1Long, Side2Short, Side2Long, BandLong,
             ],
             #[cfg(feature = "g_ani")]
             SettingsGroup::Ani => &[AniTx, AniCall],
@@ -593,8 +592,6 @@ impl SettingItem {
             Side2Short => "Side key 2 press",
             #[cfg(feature = "g_keys")]
             Side2Long => "Side key 2 hold",
-            #[cfg(feature = "g_keys")]
-            BandShort => "Band key press",
             #[cfg(feature = "g_keys")]
             BandLong => "Band key hold",
             #[cfg(feature = "g_ani")]
@@ -698,8 +695,6 @@ impl SettingItem {
             Side2Short => "S2 short",
             #[cfg(feature = "g_keys")]
             Side2Long => "S2 long",
-            #[cfg(feature = "g_keys")]
-            BandShort => "Band short",
             #[cfg(feature = "g_keys")]
             BandLong => "Band long",
 
@@ -1421,8 +1416,6 @@ fn current_value(api: &Api, st: &ItemsState, item: SettingItem) -> i32 {
         #[cfg(feature = "g_keys")]
         Side2Long => st.settings.side2_long as i32,
         #[cfg(feature = "g_keys")]
-        BandShort => st.settings.band_short as i32,
-        #[cfg(feature = "g_keys")]
         BandLong => st.settings.band_long as i32,
 
         #[cfg(feature = "g_ani")]
@@ -1513,8 +1506,7 @@ fn adjust(api: &Api, st: &mut ItemsState, item: SettingItem, up: bool) {
         Abr => clamp_step(cur, up, 0, 4),
 
         #[cfg(feature = "g_keys")]
-        Side1Short | Side1Long | Side2Short | Side2Long | BandShort
-        | BandLong => clamp_step(cur, up, 0, 10),
+        Side1Short | Side1Long | Side2Short | Side2Long | BandLong => clamp_step(cur, up, 0, 10),
 
         #[cfg(feature = "g_ani")]
         AniTx => 1 - cur,
@@ -1627,8 +1619,6 @@ fn apply(api: &Api, st: &mut ItemsState, item: SettingItem, v: i32) {
         Side2Short => st.settings.side2_short = v as u8,
         #[cfg(feature = "g_keys")]
         Side2Long => st.settings.side2_long = v as u8,
-        #[cfg(feature = "g_keys")]
-        BandShort => st.settings.band_short = v as u8,
         #[cfg(feature = "g_keys")]
         BandLong => st.settings.band_long = v as u8,
 
@@ -2035,13 +2025,13 @@ fn value_text_for(
                 2 => "10S",
                 3 => "15S",
                 4 => "20S",
-                _ => "OFF",
+                // 0 keeps the backlight on, as the hold-6 toast says.
+                _ => "Always",
             },
         ),
 
         #[cfg(feature = "g_keys")]
-        Side1Short | Side1Long | Side2Short | Side2Long | BandShort
-        | BandLong => {
+        Side1Short | Side1Long | Side2Short | Side2Long | BandLong => {
             let idx = current_value(api, st, item).clamp(0, 10) as u8;
             write_str(out, key_function_label(idx))
         }

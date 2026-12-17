@@ -1238,16 +1238,17 @@ fn format_field_value(
     }
 }
 
+/// "CH001" for channel 0: the main screen counts channels from 1 ("CH1000"
+/// for the last).
 fn fmt_ch_num(out: &mut [u8], num: u16) {
     out[0] = b'C';
     out[1] = b'H';
-    let mut digits = [b'0'; 3];
-    let mut n = num as u32;
-    for k in (0..3).rev() {
-        digits[k] = (n % 10) as u8 + b'0';
+    let mut n = num as u32 + 1;
+    let w = if n >= 1000 { 4 } else { 3 };
+    for k in (0..w).rev() {
+        out[2 + k] = (n % 10) as u8 + b'0';
         n /= 10;
     }
-    out[2..5].copy_from_slice(&digits);
 }
 
 fn draw(api: &Api) -> AppResult {

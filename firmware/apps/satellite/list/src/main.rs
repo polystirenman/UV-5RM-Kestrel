@@ -487,7 +487,9 @@ fn draw_utc(api: &Api, st: &State) {
     rows[1].has_value = true;
 
     emit_list(api, b"Set UTC", 0, st.field as usize, 2);
-    text(api, 6, 112, b"MENU=ok  EXIT=del", WHITE, BLACK, F6);
+    // Under the rows: the key bar at the bottom already says MENU ok.
+    text(api, 6, 60, b"Type DDMMYY, HHMMSS", WHITE, BLACK, F6);
+    text(api, 6, 72, b"EXIT deletes a digit", WHITE, BLACK, F6);
 }
 
 /// Renders the typed digits into a `--/--/--` shaped template, leaving the
