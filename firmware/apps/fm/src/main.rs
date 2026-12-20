@@ -306,7 +306,16 @@ pub extern "C" fn app_entry(api: &Api, ev: AppEvent) -> AppResult {
     }
     match ev {
         AppEvent::Enter => enter(api),
-        AppEvent::Key { id, kind } => key(api, id, kind),
+        AppEvent::Key { id, kind } => {
+            let r = key(api, id, kind);
+            // The radio's key beep ends by switching the speaker amp to the
+            // RF chip's squelch state, which is closed while FM plays: put
+            // it back on, unless a seek or auto store has it off.
+            if matches!(r, AppResult::Continue) && st().phase == Phase::Idle {
+                (api.set_speaker)(true);
+            }
+            r
+        }
         AppEvent::Tick { dt_100us } => tick(api, dt_100us),
         AppEvent::Draw => draw(api),
         AppEvent::Leave => AppResult::Continue,

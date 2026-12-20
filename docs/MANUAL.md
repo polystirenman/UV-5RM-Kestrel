@@ -1,6 +1,6 @@
 # Kestrel user manual
 
-For Kestrel v1.1.0 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+For Kestrel v1.1.1 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
 the main screen, the keys, scanning, every setting and all sixteen apps. Installing the firmware is
 in [INSTALL.md](INSTALL.md).
 
