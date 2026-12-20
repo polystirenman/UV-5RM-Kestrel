@@ -5,6 +5,10 @@
 
 ## What you need
 
+- This repository, from the [latest release](https://github.com/polystirenman/UV-5RM-Kestrel/releases/latest):
+  download **Source code (zip)** and unzip it. It has the tools (`tools/`) and the release files
+  (`release/`) together. Use a fresh copy for each update: the tools change with the firmware,
+  and an older `tools/cps_tool.py` can't install apps 10–16.
 - Python 3 with pyserial: `pip install pyserial` (Windows: `py -m pip install pyserial`)
 - A Baofeng programming cable, pushed **all the way** into the radio's jack
 - A charged battery
