@@ -501,11 +501,11 @@ where
 }
 
 /// Toast labels by `app::TOAST_*` kind.
-const TOAST_LABEL: [&str; 23] = [
+const TOAST_LABEL: [&str; 24] = [
     "", "No channels", "Squelch ", "Keys ", "Power ", "", "Monitor ", "Reverse ",
     "Mode ", "Step ", "Batt save ", "VOX ", "Backlight ", "Dual watch ", "Range ",
     "TX timeout ", "TX lock ", "TX timeout ", "Battery low ", "", "Theme ", "Tone ",
-    "Scan list ",
+    "Scan list ", "DTMF ",
 ];
 
 /// The `#` shortcut map (a shortcut page, as a popup): the digit
@@ -546,7 +546,7 @@ where
     if kind == app::TOAST_KEYS as usize {
         return draw_keys(lcd);
     }
-    let kind = kind.min(22);
+    let kind = kind.min(23);
     let mut range: TextBuf<16> = TextBuf::new();
     let value = toast_value(app, kind as u8, (code & 0xFF) as usize, &mut range);
     // Popup: a blue-edged dark box, setting dim, value white.
@@ -612,6 +612,10 @@ fn toast_value<'a>(
                 let _ = (range.write_str(if i == 0 { "" } else { "-" }), range.u(hz / 1_000_000),
                          range.write_str("."), range.z(hz / 1000 % 1000, 3));
             }
+            range.as_str()
+        }
+        app::TOAST_DTMF => {
+            let _ = range.write_str(app.dtmf_text());
             range.as_str()
         }
         app::TOAST_LOCK => if v != 0 { "Locked" } else { "Unlocked" },
@@ -804,11 +808,12 @@ fn draw_battery<D>(
     let icon_x = SCREEN_W - RIGHT_MARGIN - icons::BATTERY_W;
     fill(lcd, icon_x - 2, 0, SCREEN_W - icon_x + 2, STATUS_HEIGHT, STATUS_BG);
     let charge = match bars {
+        0x80.. => CYAN, // charging: the fill climbs
         0 | 1 => ALERT,
         2 => AMBER,
         _ => GREEN,
     };
-    icons::draw_battery(lcd, icon_x, 1, bars, DIM, charge);
+    icons::draw_battery(lcd, icon_x, 1, bars & 7, DIM, charge);
 }
 
 // cards: a header line, the frequency, the chips
@@ -959,6 +964,10 @@ fn draw_state<D>(lcd: &mut D, app: &app::App, i: usize, last: &mut Option<u16>, 
 where
     D: DrawTarget<Color = Rgb565>,
 {
+    // Not over the TX PROHIBITED box; its end repaints everything.
+    if app.tx_prohibited() {
+        return;
+    }
     let code = state_code(app, i);
     if !force && *last == Some(code) {
         return;

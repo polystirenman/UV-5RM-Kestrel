@@ -148,7 +148,7 @@ fn main() -> ! {
     });
     dp.crm
         .apb1en()
-        .modify(|_, w| w.spi2en().set_bit().tmr14en().set_bit());
+        .modify(|_, w| w.spi2en().set_bit().tmr14en().set_bit().tmr3en().set_bit());
     let _ = dp.crm.ahben().read();
 
     // PA0/PA1 analog mode for the VOX mic level / battery voltage ADC
@@ -159,9 +159,10 @@ fn main() -> ! {
         .pull()
         .modify(|_, w| unsafe { w.pull0().bits(0b00).pull1().bits(0b00) });
 
-    // TMR14 free-running 100us tick, backing `device::keypad::Keypad`'s
+    // TMR3 free-running 100us tick, backing `device::keypad::Keypad`'s
     // debounce/long-press/repeat timing (`hal/uptime.rs`).
     hal::uptime::init();
+    board::init_backlight_pwm(&dp.gpioa);
 
     // PB0 = power key / detect input
     board::init_power_key_pin(&dp.gpiob);
@@ -364,6 +365,7 @@ fn main() -> ! {
             app.poll_tot(&mut cp.SYST, n10);
             app.poll_clock(n10);
             app.poll_toast(n10);
+            app.poll_menu_one(&mut cp.SYST, n10);
         }
 
         let running_app = matches!(app.mode(), app::Mode::External(_));
@@ -403,6 +405,7 @@ fn main() -> ! {
             backlight_set(
                 &dp.gpioa,
                 app.backlight_should_be_on() || app::overlay::backlight_hold(),
+                app.backlight_duty(),
             );
         }
 
@@ -423,8 +426,8 @@ fn main() -> ! {
     }
 }
 
-fn backlight_set(gpioa: &pac::Gpioa, on: bool) {
-    board::set_lcd_backlight(gpioa, on);
+fn backlight_set(gpioa: &pac::Gpioa, on: bool, duty: u16) {
+    board::set_lcd_backlight(gpioa, on, duty);
 }
 
 // Byte-wise copy/clear/fill in place of compiler_builtins' word-optimised

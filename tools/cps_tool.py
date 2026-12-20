@@ -2,15 +2,20 @@
 
   cps_tool.py COM3 logo FILE.rgb565        write the boot logo, then read it back to verify
   cps_tool.py COM3 app SLOT FILE.app [...] install apps into slots, verifying each one
+  cps_tool.py COM3 brightness 0..3         screen brightness 100/50/25/10 %; 0 also undoes
+                                           a dimmed setting that leaves the screen dark
 """
 import struct, sys, time
 import serial
 
 HEADER, ACK = 0xA6, 0x06
+READ, WRITE = 0x52, 0x57
+SETTINGS_ADDR, SETTINGS_BYTES, BRIGHTNESS_AT = 0x9000, 168, 55
 READ_LOGO, WRITE_LOGO, END, APP_ERASE, APP_WRITE, READ_RAW, ERR = 0x4C, 0x6C, 0x45, 0x41, 0x61, 0x44, 0xEE
 HANDSHAKE = b"PROGRAMBF-5RH"
 CHUNK, LOGO_SIZE, FRAME_TIMEOUT, ERASE_TIMEOUT = 512, 160 * 128 * 2, 2.0, 20.0
-SLOT_SIZE, SLOT_COUNT = 32 * 1024, 9
+SLOT_SIZE, SLOT_COUNT = 32 * 1024, 16  # 9 before the 2026-12-20 firmware
+SLOT_BASE, SLOT_BASE_HI = 0x14_C000, 0x1B_0000  # slots 0-8, slots 9-15
 
 
 def crc16(data):
@@ -102,7 +107,25 @@ def do_app(cps, slot, path):
     padded = data.ljust(-(-len(data) // CHUNK) * CHUNK, b"\xff")
     for off in range(0, len(padded), CHUNK):
         cps.send(APP_WRITE, off, padded[off:off + CHUNK])
-    print(f"slot {slot}: {path.rsplit('/', 1)[-1]} {len(data)} bytes written")
+    # Read it back from the memory chip, 64 bytes at a time.
+    base = SLOT_BASE + slot * SLOT_SIZE if slot < 9 else SLOT_BASE_HI + (slot - 9) * SLOT_SIZE
+    back = bytearray()
+    while len(back) < len(data):
+        back += cps.send(READ_RAW, (base + len(back)) // 64)[2]
+    if bytes(back[:len(data)]) != data:
+        raise SystemExit(f"slot {slot}: APP VERIFY FAILED")
+    print(f"slot {slot}: {path.rsplit('/', 1)[-1]} {len(data)} bytes written and verified")
+
+
+def do_brightness(cps, level):
+    assert 0 <= level <= 3, level
+    rec = bytearray(cps.send(READ, SETTINGS_ADDR)[2])
+    assert len(rec) == SETTINGS_BYTES, len(rec)
+    rec[BRIGHTNESS_AT] = level
+    cps.send(WRITE, SETTINGS_ADDR, bytes(rec), ERASE_TIMEOUT)
+    if cps.send(READ, SETTINGS_ADDR)[2] != bytes(rec):
+        raise SystemExit("SETTINGS VERIFY FAILED")
+    print(f"brightness {['100', '50', '25', '10'][level]} % written and verified")
 
 
 def main():
@@ -114,6 +137,8 @@ def main():
         rest = sys.argv[3:]
         for slot, path in zip(rest[0::2], rest[1::2]):
             do_app(cps, int(slot), path)
+    elif what == "brightness":
+        do_brightness(cps, int(sys.argv[3]))
     else:
         raise SystemExit("unknown command")
     cps.end()

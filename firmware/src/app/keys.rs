@@ -316,7 +316,12 @@ fn enter_app_menu(app: &mut App) {
     app.input.clear();
 }
 
+/// How long a 1 in the app list waits for a second digit (10 ms ticks).
+const MENU_ONE_TICKS: u8 = 50;
+
 fn dispatch_app_menu(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
+    // Any key press ends a pending 1 (not the Release that follows it).
+    let one = ev.kind == KeyEventKind::Single && core::mem::take(&mut app.menu_one) != 0;
     match ev.kind {
         KeyEventKind::Single | KeyEventKind::Repeat => match ev.key {
             KeyId::Up | KeyId::Down => {
@@ -338,11 +343,24 @@ fn dispatch_app_menu(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
                 app.mode = Mode::Standby;
                 app.reset_key_idle();
             }
-            // A row's number opens it.
+            // A row's number opens it: 1-9, 0 for 10, and 1 then 0-6 for
+            // 10-16 (so a 1 alone waits a moment, then opens app 1).
             k => {
                 if let Some(d) = digit_value(k) {
-                    let index = (d as usize + 9) % 10;
-                    if ev.kind == KeyEventKind::Single && launcher::is_available_at(app, index) {
+                    let d = d as usize;
+                    if ev.kind != KeyEventKind::Single {
+                        return;
+                    }
+                    let index = if one && 9 + d < launcher::total_item_count() {
+                        9 + d
+                    } else if d == 1 && !one {
+                        app.menu_one = MENU_ONE_TICKS;
+                        app.launcher_index = 0;
+                        return;
+                    } else {
+                        (d + 9) % 10
+                    };
+                    if launcher::is_available_at(app, index) {
                         app.launcher_index = index;
                         super::overlay::enter(app, syst, index as u8);
                     }

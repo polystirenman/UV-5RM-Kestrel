@@ -32,7 +32,7 @@ const BANDWIDTH_NARROW: u16 = 0x4048;
 /// Narrow as 6.25 kHz ("narrower"): RF filter 3.0 kHz, the
 /// chip's 6.25k mode, the same TX audio filter as 12.5 kHz.
 const BANDWIDTH_NARROWER: u16 = 0x2058;
-/// The BK4829's stock AM preset: RF filter
+/// The BK4829's stock AM preset (as other firmwares on it use): RF filter
 /// 3.5 kHz, 3.0 kHz on weak signals, +6 dB after the demodulator. The FM
 /// wide filter (7 kHz) let in noise around AM's 3 kHz audio.
 const BANDWIDTH_AM: u16 = 0x345C;
@@ -51,8 +51,8 @@ const AGC_INDEX_BY_RANK: [u16; 8] = [3, 2, 1, 0, 7, 6, 5, 4];
 const RXAGC_5_FM: u16 = 0x0210;
 const RXAGC_6_FM: u16 = 0x2AB2;
 // AM: the AGC acts earlier and may take the gain one step lower, so strong
-// AM (airband) doesn't overload and distort; values found to work
-// for airband on this chip.
+// AM (airband) doesn't overload and distort; values from an airband
+// scanner on this chip (Apache-2.0).
 const RXAGC_5_AM: u16 = 0x0000;
 const RXAGC_6_AM: u16 = (50 << 7) | 32;
 const REG_RSSI_TABLE_LO: u8 = 0x7B;
@@ -98,7 +98,18 @@ const FREQ_SCAN_BASE: u16 = 0x0244;
 const REG_FREQ_SCAN_HI: u8 = 0x0D;
 const REG_FREQ_SCAN_LO: u8 = 0x0E;
 const REG_SUBAUDIO_THRESH: u8 = 0x52;
-const SUBAUDIO_THRESH_VALUE: u16 = 0x0292;
+/// REG_52 for a CTCSS tone, by its range as stock Baofeng firmware sets it
+/// on this chip (0x4829): up to 70 Hz (and the 55 Hz tail with no tone),
+/// to 100 Hz, under 200 Hz, then the rest. The old fixed 0x0292 is the
+/// BK4819 radios' value.
+fn subaudio_thresh(tenths_hz: u16) -> u16 {
+    match tenths_hz {
+        0..=700 => 0x0049,
+        701..=1000 => 0x014A,
+        1001..=1999 => 0x01CC,
+        _ => 0x028F,
+    }
+}
 /// REG 0x78: RSSI-based squelch threshold, 0.5dB/step.
 /// [15:8] rssi_sq_th_in (squelch opens), [7:0] rssi_sq_th_out (squelch closes).
 const REG_SQUELCH: u8 = 0x78;
@@ -247,11 +258,11 @@ const GPIO6: u16 = 0x40; // RX switch, high bands (>=300MHz)
 /// | lineage                            | gain word                     | indexed by      |
 /// |------------------------------------|-------------------------------|-----------------|
 /// | Baofeng SDK (K6 + 5RH, BK4819)     | `{0xFF, 0xD7, 0xFF}`, off `0x7F` | `txPower % 3` |
-/// | Another vendor SDK (**both** chips)   | `0x88` <280MHz / `0xA2` above | frequency      |
+/// | other vendor SDK (**both** chips)    | `0x88` <280MHz / `0xA2` above | frequency      |
 ///
 /// Two controlled comparisons pin this down:
 ///
-/// - **Chip changes, value doesn't**: another open firmware carries
+/// - **Chip changes, value doesn't**: a community firmware for another radio carries
 ///   `bk4819.c` and `bk4829.c` side by side for the same board. That port
 ///   is real, not a copy -- it retunes `REG_37` (`0x9D1F`/`0x9F1F` against
 ///   `0x1D0F`/`0x1F0F`) among ~600 changed lines -- yet it leaves REG 0x36's
@@ -542,8 +553,8 @@ const XTAL_ADJUST_ZERO_POINT: u8 = 8;
 const POWER_UP_VALUE: u16 = 0x9D1F;
 const POWER_RX_VALUE: u16 = 0x9F1F;
 /// REG_POWER (0x37) value for RX duty-cycle power-save: the deep sleep the
-/// stock Battery Save writes on the same chip (another BK4829 radio's stock
-/// firmware): the DSP enable (bit 15) and every supply
+/// stock Battery Save writes on the same chip (another BK4829 radio's
+/// stock firmware): the DSP enable (bit 15) and every supply
 /// enable in bits 4:0 (crystal, band-gap, LDOs) cleared, the LDO selections in
 /// bits 12:8 kept. Registers survive; Beken quotes about 30 uA against about
 /// 49 mA receiving. This used to clear only bits 3:0, leaving the DSP and one
@@ -1210,11 +1221,7 @@ impl<'a> Fd6818<'a> {
                 self.write_reg(syst, REG_SUBAUDIO_FREQ, word & 0x1FFF);
 
                 self.write_reg(syst, REG_SUBAUDIO_FREQ, SUBAUDIO_TAIL_WORD);
-                self.write_reg(
-                    syst,
-                    REG_SUBAUDIO_THRESH,
-                    SUBAUDIO_THRESH_VALUE,
-                );
+                self.write_reg(syst, REG_SUBAUDIO_THRESH, subaudio_thresh(tenths_hz));
             }
             SubAudio::Dcs { code, inverted } => {
                 let gain = (self.dcs_mod_depth & 0x7F) as u16;
@@ -1264,7 +1271,7 @@ impl<'a> Fd6818<'a> {
                 self.write_reg(
                     syst,
                     REG_SUBAUDIO_THRESH,
-                    SUBAUDIO_THRESH_VALUE,
+                    subaudio_thresh(primary_tenths_hz),
                 );
             }
         }

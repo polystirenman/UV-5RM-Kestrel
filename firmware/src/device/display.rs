@@ -33,7 +33,7 @@ impl<'a> Backlight<'a> {
     }
 
     pub fn on(&self) {
-        board::set_lcd_backlight(self.gpioa, true);
+        board::set_lcd_backlight(self.gpioa, true, 0);
     }
 
 }

@@ -15,7 +15,9 @@ const SCAN_START_DWELL: u32 = 4_000; // 400 ms
 /// After a stop, how long the audio (squelch and the channel's CTCSS/DCS)
 /// has to open before the scan gives up and moves on: a carrier with the
 /// wrong tone, or none, isn't held.
-const TONE_CHECK_TIME: u32 = 10_000; // 1 s
+/// 0.7 s: about what other firmwares on this chip allow (a short level
+/// check plus 0.4 s for the tone); low tones still decode well within it.
+const TONE_CHECK_TIME: u32 = 7_000;
 
 fn now() -> u32 {
     crate::hal::uptime::now32()
@@ -331,8 +333,8 @@ pub(super) fn toggle_priority(app: &mut App, syst: &mut SYST) {
     app.radio.play_cue(syst, if p == 0 { &[(60, 9)] } else { &[(88, 7), (100, 9)] });
 }
 
-/// `#`4: the next theme (full colour, red, blue, green, amber, mono),
-/// kept across power-off.
+/// `#`4: the next theme (full colour, red, blue, green, amber, mono; as
+/// as other firmwares do), kept across power-off.
 pub(super) fn toggle_night(app: &mut App, syst: &mut SYST) {
     let n = crate::drivers::st7735::THEMES;
     let v = (app.settings.boot_text_line2[14] % n + 1) % n;

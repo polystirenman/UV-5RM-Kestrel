@@ -11,8 +11,8 @@ const SEND_TAIL_HOLD_MS: u32 = 300;
 /// Squelch polls (about 10 ms apart) the chip must read closed before the
 /// audio goes off: about 100 ms.
 const SQ_CLOSE_POLLS: u8 = 10;
-/// Squelch polls the audio stays shut after a squelch tail tone
-/// (200 ms). Without it, a channel with no receive tone
+/// Squelch polls the audio stays shut after a squelch tail tone, as the
+/// other firmwares do (200 ms). Without it, a channel with no receive tone
 /// reopened 20 ms later, while the tail was still on air, and the audio
 /// chattered until the carrier dropped. A tail still heard restarts the
 /// hold (ours lasts 300 ms); the carrier dropping ends it. It is kept as a
@@ -428,8 +428,8 @@ impl<'a> Radio<'a> {
     /// The mic level for VOX and the TX meter; 0 while the speaker plays.
     /// Reading it then meant switching the amplifier off and on for each
     /// read, about every 10 ms: received audio crackled. VOX ignores the
-    /// level while receiving and the meter shows only on TX, so nothing
-    /// needs it then.
+    /// level while receiving and the meter shows only on TX (other firmwares
+    /// skip VOX in RX too), so nothing needs it then.
     pub fn read_mic_level(&mut self) -> u8 {
         if self.speaker_on {
             return 0;
@@ -566,6 +566,13 @@ impl<'a> Radio<'a> {
         self.fd6818.exit_dtmf_mode(syst);
         self.fd6818.set_scramble(syst, self.scramble_level);
         self.fd6818.enter_dtmf_mode(syst, false);
+    }
+
+    /// A DTMF digit the decoder (on since `enter_rx`) heard, while the audio
+    /// is open: from the signal being listened to, not noise or another tone.
+    pub fn take_dtmf(&mut self, syst: &mut SYST) -> Option<u8> {
+        (self.audio_open && self.fd6818.dtmf_digit_ready(syst))
+            .then(|| self.fd6818.read_dtmf_digit(syst))
     }
 
     pub fn send_ani(&mut self, syst: &mut SYST, target: [u8; 3]) {

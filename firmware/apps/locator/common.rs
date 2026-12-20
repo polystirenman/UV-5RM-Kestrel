@@ -210,7 +210,7 @@ impl Buf {
     pub fn t(&self) -> &[u8] {
         &self.b[..self.n]
     }
-    /// `48.1486N` / `017.1077E`: 1e-5 degrees to four places.
+    /// `51.2800N` / `000.0000E`: 1e-5 degrees to four places.
     pub fn deg(&mut self, v: i32, lat: bool) {
         let a = (v.unsigned_abs() + 5) / 10;
         self.u(a / 10_000, if lat { 2 } else { 3 });

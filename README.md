@@ -1,8 +1,8 @@
 # Kestrel: custom firmware for the Baofeng UV-5RM
 
 Open-source firmware written in Rust for the Baofeng UV-5RM (AT32F421 processor, BK4829 RF chip),
-plus nine add-on apps: a spectrum view, band sweep, scanner, satellite tracking, a two-radio range
-check and more.
+plus sixteen add-on apps: a spectrum view, band sweep, scanner, satellite tracking, short text
+messages, a fox-hunt meter, a two-radio range check and more.
 
 It is built on [UV-5RM-Radio-Mod](https://github.com/jakegarrett13-afk/UV-5RM-Radio-Mod) by
 jakegarrett13-afk. See [Credits](#credits).
@@ -59,8 +59,11 @@ This firmware fits only one hardware version. Radios that look the same can have
 - **Scan:** hold **#**. **Band** picks a set of channels or a custom range to use and scan. Side 1
   skips a channel for this scan, Side 2 takes it out of the scan list. Dual watch waits on a side
   after its signal ends, so you hear the reply.
-- **Six colour themes**, a UTC clock with your time zone in the status bar, a TX time-out bar,
-  per-channel TX lock, a low-battery TX guard and power saving while idle.
+- **DTMF caller ID:** digits heard on receive pop up on the main screen.
+- **Six colour themes** and four **screen brightness** levels, a UTC clock with your time zone in
+  the status bar, a TX time-out bar, per-channel TX lock, a low-battery TX guard and power saving
+  while idle.
+- **Battery icon** with four bars, steady while you transmit; it fills up in blue while charging.
 - **Other keys:** VM switches VFO / channel, A/B switches side, **\*** dials DTMF, hold **\*** locks the
   keys. The side keys are set in Settings → Keys.
 
@@ -74,7 +77,8 @@ This firmware fits only one hardware version. Radios that look the same can have
 
 ## Apps
 
-Press **MENU** on the main screen to open the app list. Details and keys are in
+Press **MENU** on the main screen to open the app list, then the app's number: 1–9, 0 for 10, and
+1 then 1–6 for 11–16. Details and keys are in
 [docs/APPS.md](docs/APPS.md) and, in full, in the [user manual](docs/MANUAL.md#13-apps).
 
 <table>
@@ -93,19 +97,41 @@ Press **MENU** on the main screen to open the app list. Details and keys are in
 <td align="center"><img src="docs/screenshots/scanner.png" width="240" alt="Scanner, stopped on a signal"><br>Scanner, stopped on a signal</td>
 <td align="center"><img src="docs/screenshots/fm.png" width="240" alt="FM radio"><br>FM radio</td>
 </tr>
+<tr>
+<td align="center"><img src="docs/screenshots/freq-copy.png" width="240" alt="Freq copy"><br>Freq copy</td>
+<td align="center"><img src="docs/screenshots/fox-hunt.png" width="240" alt="Fox hunt"><br>Fox hunt</td>
+<td align="center"><img src="docs/screenshots/repeater-finder.png" width="240" alt="Repeater finder"><br>Repeater finder</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/band-scan.png" width="240" alt="Band scan on PMR446"><br>Band scan on PMR446</td>
+<td align="center"><img src="docs/screenshots/activity-log.png" width="240" alt="Activity log"><br>Activity log</td>
+<td align="center"><img src="docs/screenshots/messages.png" width="240" alt="Messages"><br>Messages</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/signal-chart.png" width="240" alt="Signal chart"><br>Signal chart</td>
+<td></td>
+<td></td>
+</tr>
 </table>
 
-| Slot | App | What it does |
-|---|---|---|
-| 0 | Settings | Every setting, grouped: this channel, all channels, audio, display, keys, ANI, system |
-| 1 | Channels | Browse, edit, name, move, sort and delete channels, in zones |
-| 2 | Locator | Maidenhead square, distance, bearing and a compass to another station |
-| 3 | Spectrum | Live spectrum with waterfall, cursor, peak list and listening |
-| 4 | Band sweep | Repeated sweeps over a whole band, with a list of signals found and their tones |
-| 5 | Range check | Two-radio link test: each radio reports how strongly it heard the other |
-| 6 | Satellite | Pass predictions and Doppler-corrected tracking for amateur satellites |
-| 7 | Scanner | Band scanner with built-in and user bands, hit and skip lists |
-| 8 | FM radio | FM broadcast (87.5–108 MHz) with memories, seek and a sleep timer |
+| Slot | Key | App | What it does |
+|---|---|---|---|
+| 0 | 1 | Settings | Every setting, grouped: this channel, all channels, audio, display, keys, ANI, system |
+| 1 | 2 | Channels | Browse, edit, name, move, sort and delete channels, in zones |
+| 2 | 3 | Locator | Maidenhead square, distance, bearing and a compass to another station |
+| 3 | 4 | Spectrum | Live spectrum with waterfall, cursor, peak list and listening |
+| 4 | 5 | Band sweep | Repeated sweeps over a whole band, with a list of signals found and their tones |
+| 5 | 6 | Range check | Two-radio link test: each radio reports how strongly it heard the other |
+| 6 | 7 | Satellite | Pass predictions and Doppler-corrected tracking for amateur satellites |
+| 7 | 8 | Scanner | Band scanner with built-in and user bands, hit and skip lists |
+| 8 | 9 | FM radio | FM broadcast (87.5–108 MHz) with memories, seek and a sleep timer |
+| 9 | 0 | Freq copy | Key another radio close by: finds its frequency and tone, MENU saves them to the VFO |
+| 10 | 1 1 | Fox hunt | Big signal meter for finding a transmitter, with a rough distance once calibrated |
+| 11 | 1 2 | Repeater finder | On a repeater's output, finds its input and the tone it needs |
+| 12 | 1 3 | Band scan | Ready-made lists to scan without channels: PMR446, LPD433, marine, airband, 2 m, 70 cm |
+| 13 | 1 4 | Activity log | Logs every signal on a range or your channels: time, frequency, strength, length |
+| 14 | 1 5 | Messages | Short texts to other radios on the VFO frequency, with delivery receipts |
+| 15 | 1 6 | Signal chart | Signal strength on one frequency over time, as a chart |
 
 ## Install
 
@@ -137,6 +163,9 @@ after flashing, check Settings → All channels → No TX.
   [bf-k61-firmware-aura](https://github.com/sophiel-meow/bf-k61-firmware-aura).
 - [Baofeng-UV-5RM-5RH-RE](https://github.com/amoxu/Baofeng-UV-5RM-5RH-RE) by amoxu: reverse
   engineering of the radio and the `.BF` file format used by `tools/wrap_bf.py`.
+- Open-source firmwares for other radios with the same RF chip family: the Messages
+  and Range check packet formats, so this radio can talk to them, and the AM AGC values. Facts
+  only; the code here is written for this radio.
 - [embedded-graphics](https://github.com/embedded-graphics/embedded-graphics) (MIT / Apache-2.0)
   and its X11 misc-fixed fonts (public domain).
 - `firmware/at32f421-pac`: peripheral access crate for the AT32F421, Apache-2.0, with its own

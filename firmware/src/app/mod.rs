@@ -111,6 +111,8 @@ pub const TOAST_THEME: u8 = 20;
 pub const TOAST_TONE: u8 = 21;
 /// Side 2 in a scan took the channel out of the scan list ("Off").
 pub const TOAST_SCAN: u8 = 22;
+/// DTMF digits heard on receive (a caller's ID).
+pub const TOAST_DTMF: u8 = 23;
 /// The settings tiles shown where side B is while dual watch is off.
 pub const PANEL: [u8; 6] = [TOAST_MODE, TOAST_BW, TOAST_POWER, TOAST_STEP, TOAST_SQL, TOAST_TXLOCK];
 
@@ -124,7 +126,7 @@ const POWER_SAVE_SLEEP_TICKS_PER_LEVEL: u16 = 10;
 const BACKLIGHT_STEP_TICKS: u16 = 500;
 
 /// S-meter readings are REG_67 / 2 moved by a per-band dBm
-/// correction for this chip, on a scale where
+/// correction for the same chip (from another firmware), on a scale where
 /// dBm = v - 170: under 108 MHz, 108-137, 137-174, 174-350, 350-400,
 /// 400-470, and 470 MHz up. 2 m (-10 dB, 0 here) reads as it always did.
 const RSSI_DBM_BASE: i16 = 160 + 10;
@@ -199,6 +201,8 @@ pub struct App<'a> {
     sides: [side::Side; 2],
     settings: flash_map::Settings,
     launcher_index: usize,
+    /// Ticks (10 ms) a 1 typed in the app list waits for a second digit.
+    menu_one: u8,
     pound_fn: bool,
     edit_tile: u8,
     chan_mode: u8,
@@ -233,6 +237,9 @@ pub struct App<'a> {
 
     /// The toast showing (`TOAST_*`) and its remaining 10 ms ticks.
     toast_kind: u8,
+    /// DTMF digits heard in the current burst, as text.
+    dtmf_rx: [u8; 12],
+    dtmf_len: u8,
     toast_ticks: u16,
     /// Tone search (`#` `8`): ticks left, the tone code read last time (it
     /// has to read the same twice) and how it ended (see TOAST_TONE).
@@ -251,8 +258,17 @@ pub struct App<'a> {
     battery_cal: [u8; addr::DEV_BATT_LEN],
     battery_bars: u8,
     battery_samples: [u16; 4],
-    battery_sample_idx: usize,
+    battery_sample_idx: u8,
     battery_tick: u8,
+    /// Samples (one per ~0.23 s) before charge detection starts again
+    /// (after TX, at power-up: the pack is still recovering; above 210 no
+    /// readings at all, the hold after TX); the lowest reading (the highest while charging);
+    /// how many samples in a row stood clearly above it, or while charging
+    /// 0x80 | the fill animation (one byte: the main frame is what an
+    /// oversized app part has left to share the stack with).
+    batt_quiet: u8,
+    batt_low: u8,
+    batt_rise: u8,
 
     rssi_raw: u8,
     /// `rssi_raw` with the per-band S-meter correction.
@@ -407,6 +423,7 @@ impl<'a> App<'a> {
             sides,
             settings,
             launcher_index: 0,
+            menu_one: 0,
             pound_fn: false,
             edit_tile: 0,
             chan_mode,
@@ -435,6 +452,8 @@ impl<'a> App<'a> {
             rtone_sounding: false,
             rtone_self_keyed: false,
             toast_kind: 0,
+            dtmf_rx: [0; 12],
+            dtmf_len: 0,
             tone_find: 0,
             tone_seen: 0,
             tone_state: 0,
@@ -446,6 +465,9 @@ impl<'a> App<'a> {
             battery_samples: [0; 4],
             battery_sample_idx: 0,
             battery_tick: 0,
+            batt_quiet: 64,
+            batt_low: 0,
+            batt_rise: 0,
             rssi_raw: 0,
             rssi_cal: 0,
             rssi_floor: 0,
@@ -681,6 +703,23 @@ impl<'a> App<'a> {
             || self.bl_idle_ticks > 0
     }
 
+    /// The DTMF digits of the last burst heard.
+    pub fn dtmf_text(&self) -> &str {
+        crate::ui::ascii_str(&self.dtmf_rx[..self.dtmf_len as usize])
+    }
+
+    /// Settings byte 55, the last of boot text line 1 (the callsign the
+    /// apps send is 40-47): 1-3 dim the screen to 50, 25 or 10 %. Anything
+    /// else, the stock CPS's text included, is full brightness (0).
+    pub fn backlight_duty(&self) -> u16 {
+        match self.settings.boot_text_line1[15] {
+            1 => 50,
+            2 => 25,
+            3 => 10,
+            _ => 0,
+        }
+    }
+
     // persistence
 #[inline(never)]
     fn save_vfo(&mut self) {
@@ -839,21 +878,64 @@ impl<'a> App<'a> {
     }
 
     // battery
+    #[inline(never)]
     pub fn poll_battery(&mut self) {
-        // One sample in 20 calls (~0.25 s): the four average over about a
-        // second, so speaker and TX current dips don't move the bars.
+        // One sample in 20 calls (~0.23 s): the four average over about a
+        // second, so speaker current dips don't move the bars.
         self.battery_tick = self.battery_tick.wrapping_add(1);
         if self.battery_tick % 20 != 0 {
             return;
         }
+        // The pack sags under the PA: no readings while transmitting and
+        // for about 10 s after, so the bars don't drop on every over; and
+        // no charge detection for about a minute, as it recovers. One
+        // counter: the first 45 of its 255 samples are the hold.
+        if self.transmitting {
+            self.batt_quiet = 255;
+            return;
+        }
+        if self.batt_quiet > 210 {
+            self.batt_quiet -= 1;
+            return;
+        }
         let raw12 = self.radio.read_battery_raw();
+        self.battery_samples[self.battery_sample_idx as usize & 3] = raw12;
+        self.battery_sample_idx = (self.battery_sample_idx + 1) & 3;
+        let v = (self.battery_raw12_avg() >> 4) as u8;
+        self.battery_bars = self.bars_for(v);
 
-        // Ring buffer write
-        self.battery_samples[self.battery_sample_idx] = raw12;
-        self.battery_sample_idx = (self.battery_sample_idx + 1) & 3; // wrap at 4
-
-        // Average of the last four samples so bars don't flicker at a step.
-        self.battery_bars = self.bars_for((self.battery_raw12_avg() >> 4) as u8);
+        // Charging: no charger pin is known, so it's read from the voltage:
+        // about 0.2 V over the lowest reading for ~20 s in a row. It ends
+        // when the reading falls back from its peak (charger out, or done).
+        let charging = self.batt_rise >= 0x80;
+        if charging {
+            self.batt_rise = 0x80 | (self.batt_rise.wrapping_add(1) & 0x7F);
+        }
+        if self.batt_quiet > 0 {
+            self.batt_quiet -= 1;
+            self.batt_low = v;
+            if !charging {
+                self.batt_rise = 0;
+            }
+        } else if charging {
+            if v > self.batt_low {
+                self.batt_low = v;
+            } else if v + 3 < self.batt_low {
+                self.batt_rise = 0;
+                self.batt_low = v;
+            }
+        } else if v < self.batt_low {
+            self.batt_low = v;
+            self.batt_rise = 0;
+        } else if v >= self.batt_low + 4 {
+            self.batt_rise += 1;
+            if self.batt_rise >= 90 {
+                self.batt_rise = 0x80;
+                self.batt_low = v;
+            }
+        } else {
+            self.batt_rise = 0;
+        }
     }
 
     pub fn init_battery_samples(&mut self) {
@@ -864,17 +946,20 @@ impl<'a> App<'a> {
         self.battery_bars = self.bars_for((self.battery_samples[3] >> 4) as u8);
     }
 
-    /// The calibration table has six steps; t[5] (~8.9 V) is above what a
-    /// full 2-cell pack reaches (~8.4 V), so the four bars use t[1..=4].
-    /// With hysteresis: a lit bar goes out 3 counts (~0.15 V) under its
-    /// step, an unlit one lights 3 over it, so a reading sitting on a step
-    /// doesn't make the icon flicker.
+    /// The calibration table's six steps sit at about 0, 5, 15, 30, 65 and
+    /// 100+ % of a 2S Li-ion pack (6.2, 6.4, 6.7, 7.1, 7.7, 8.9 V on the
+    /// stock table): the bars light at t2 (~12 %), t3 (~30 %), halfway
+    /// from t3 to t4 (~47 %) and t4 (~65 %), so two bars mean about half.
+    /// The old t1..t4 showed two bars on an almost flat pack. With
+    /// hysteresis: a lit bar goes out 3 counts (~0.15 V) under its step,
+    /// an unlit one lights 3 over it.
     fn bars_for(&self, raw: u8) -> u8 {
         let t = &self.battery_cal;
+        let steps = [t[2], t[3], ((t[3] as u16 + t[4] as u16) / 2) as u8, t[4]];
         let mut n = 0;
         for k in 0..4u8 {
             let lit = k < self.battery_bars;
-            let step = t[k as usize + 1] as i16;
+            let step = steps[k as usize] as i16;
             if raw as i16 > if lit { step - 3 } else { step + 3 } {
                 n += 1;
             }
@@ -887,8 +972,14 @@ impl<'a> App<'a> {
         (sum / 4) as u16
     }
 
+    /// The icon's fill: the bars, or while charging a fill that climbs
+    /// one bar about a second (as 0x80 | step, so the icon knows to colour it).
     pub fn battery_bars(&self) -> u8 {
-        self.battery_bars
+        if self.batt_rise >= 0x80 {
+            0x80 | ((self.batt_rise & 0x7F) >> 2) % 5
+        } else {
+            self.battery_bars
+        }
     }
 
 
@@ -1010,6 +1101,7 @@ impl<'a> App<'a> {
             TOAST_TXLOCK => self.sides[m].rx_only as u8,
             TOAST_THEME => crate::drivers::st7735::night(),
             TOAST_TONE => self.tone_state,
+            TOAST_DTMF => self.dtmf_len,
             _ => 0,
         }
     }
@@ -1072,6 +1164,17 @@ impl<'a> App<'a> {
         self.keypad.poll(syst);
         while let Some(ev) = self.keypad.pop_event() {
             keys::dispatch(self, syst, ev);
+        }
+    }
+
+/// A 1 typed in the app list with no second digit in time opens app 1.
+    pub fn poll_menu_one(&mut self, syst: &mut SYST, ticks: u16) {
+        if self.menu_one == 0 {
+            return;
+        }
+        self.menu_one = (self.menu_one as u16).saturating_sub(ticks) as u8;
+        if self.menu_one == 0 && matches!(self.mode, Mode::AppMenu) && launcher::is_available_at(self, 0) {
+            overlay::enter(self, syst, 0);
         }
     }
 
@@ -1194,10 +1297,22 @@ impl<'a> App<'a> {
     pub fn poll_squelch(&mut self, syst: &mut SYST, db: u8) {
         let was = self.radio.audio_is_open();
         let opened = self.radio.poll_squelch(syst, db) && !was;
+        let dtmf = self.radio.take_dtmf(syst);
         // Only on the main screen (or its scan): an app holding the receiver
         // may be tuned anywhere, not on the side's frequency.
         if !matches!(self.mode, Mode::Standby | Mode::Scan) {
             return;
+        }
+        // A DTMF digit: a new burst once the last one's popup has gone.
+        if let Some(d) = dtmf {
+            if self.toast_kind != TOAST_DTMF || self.toast_ticks == 0 {
+                self.dtmf_len = 0;
+            }
+            if let Some(c) = self.dtmf_rx.get_mut(self.dtmf_len as usize) {
+                *c = b"0123456789ABCD*#"[d as usize & 15];
+                self.dtmf_len += 1;
+            }
+            self.toast(TOAST_DTMF);
         }
         if opened {
             history::heard(self);

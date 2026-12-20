@@ -5,8 +5,9 @@ use crate::hal::clock::SCLK_HZ;
 const TICK_HZ: u32 = 10_000;
 const DIV: u16 = ((SCLK_HZ + TICK_HZ / 2) / TICK_HZ - 1) as u16;
 
+/// TMR3 (TMR14 dims the backlight: it is the only timer on its pin).
 pub fn init() {
-    let tmr = unsafe { &*pac::Tmr14::ptr() };
+    let tmr = unsafe { &*pac::Tmr3::ptr() };
     tmr.ctrl1().write(|w| w.tmren().clear_bit());
     tmr.div().write(|w| unsafe { w.div().bits(DIV) });
     tmr.pr().write(|w| unsafe { w.pr().bits(0xFFFF) });
@@ -22,19 +23,19 @@ pub fn init() {
 /// (the processor rests when nothing needs it). The
 /// compare at start + n wakes it; any other event just loops.
 pub fn sleep(n: u16) {
-    let tmr = unsafe { &*pac::Tmr14::ptr() };
+    let tmr = unsafe { &*pac::Tmr3::ptr() };
     let start = now();
     tmr.c1dt().write(|w| unsafe { w.c1dt().bits(start.wrapping_add(n)) });
     while now().wrapping_sub(start) < n {
         tmr.ists().write(|w| w.c1if().clear_bit());
-        cortex_m::peripheral::NVIC::unpend(pac::Interrupt::TMR14);
+        cortex_m::peripheral::NVIC::unpend(pac::Interrupt::TMR3);
         cortex_m::asm::wfe();
     }
 }
 
 /// Current tick count, in units of 100us. Wraps every 6.5536s.
 pub fn now() -> u16 {
-    let tmr = unsafe { &*pac::Tmr14::ptr() };
+    let tmr = unsafe { &*pac::Tmr3::ptr() };
     tmr.cval().read().cval().bits()
 }
 

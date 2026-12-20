@@ -345,7 +345,8 @@ class Radio:
     def install_app(self, slot, path):
         data = open(path, "rb").read()
         assert data[:4] == b"OVL1" and len(data) <= SLOT_SIZE, path
-        base = SLOT_BASE + slot * SLOT_SIZE
+        # Slots 0-8 in a row; 9-15 (firmware since 2026-12-20) from 0x1B0000.
+        base = SLOT_BASE + slot * SLOT_SIZE if slot < 9 else 0x1B_0000 + (slot - 9) * SLOT_SIZE
         self.nor.mem[base:base + SLOT_SIZE] = data.ljust(SLOT_SIZE, b"\xff")
 
     def write_nor(self, addr, data):
@@ -424,6 +425,8 @@ class Radio:
         v = self.odt[port]
         if port == "A":
             v |= (1 << 10) | (1 << 15)           # PTT, side key 2 released
+            if self.key == "PTT":
+                v &= ~(1 << 10)
             if self.key == "SIDE2":
                 v &= ~(1 << 15)
             if self.rf.phase == "r":
@@ -474,7 +477,7 @@ class Radio:
         if addr == 0x4002_1004:                  # CRM CFG: switched as selected
             v = self.regs.get(addr, 0)
             return (v & ~0xC) | ((v & 3) << 2)
-        if addr == 0x4000_2024:                  # TMR14 counter, 100 us ticks
+        if addr in (0x4000_2024, 0x4000_0424):   # TMR14 / TMR3 counter, 100 us ticks
             self.t_us += 30
             return int(self.t_us / 100) & 0xFFFF
         if addr == 0x4001_2400:                  # ADC STS: conversion done

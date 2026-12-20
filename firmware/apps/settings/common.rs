@@ -416,6 +416,8 @@ pub enum SettingItem {
     Night,
     #[cfg(feature = "g_disp")]
     Tz,
+    #[cfg(feature = "g_disp")]
+    Bright,
     Vox,
     VoxLv,
     VoxDly,
@@ -495,7 +497,7 @@ impl SettingsGroup {
                 &[Beep, Vox, VoxLv, VoxDly, Rtone, Tail, Rptrl, Roge]
             }
             #[cfg(feature = "g_disp")]
-            SettingsGroup::Display => &[Abr, AutoLk, Night, Tz, ChDisp],
+            SettingsGroup::Display => &[Abr, Bright, AutoLk, Night, Tz, ChDisp],
             #[cfg(feature = "g_keys")]
             // No "Band short": a press of BAND always opens the band list.
             SettingsGroup::Keys => &[
@@ -578,6 +580,8 @@ impl SettingItem {
             Roge => "Beep when you stop talking",
             #[cfg(feature = "g_disp")]
             Abr => "Backlight time",
+            #[cfg(feature = "g_disp")]
+            Bright => "Screen brightness",
             #[cfg(feature = "g_disp")]
             AutoLk => "Auto keypad lock",
             #[cfg(feature = "g_disp")]
@@ -680,6 +684,8 @@ impl SettingItem {
 
             #[cfg(feature = "g_disp")]
             Abr => "Backlight",
+            #[cfg(feature = "g_disp")]
+            Bright => "Brightness",
             #[cfg(feature = "g_disp")]
             AutoLk => "Auto lock",
             #[cfg(feature = "g_disp")]
@@ -1406,6 +1412,13 @@ fn current_value(api: &Api, st: &ItemsState, item: SettingItem) -> i32 {
         Tz => (st.settings.boot_text_and_tune[NIGHT_AT + 1] as i8 as i32).clamp(-24, 28),
         #[cfg(feature = "g_disp")]
         Abr => st.settings.backlight_time as i32,
+        // Brightness: settings byte 55, the last of boot text line 1 (the
+        // callsign, 40-47, is the other apps'): 1-3 dim, anything else full.
+        #[cfg(feature = "g_disp")]
+        Bright => match st.settings.boot_text_and_tune[15] {
+            b @ 1..=3 => b as i32,
+            _ => 0,
+        },
 
         #[cfg(feature = "g_keys")]
         Side1Short => st.settings.side1_short as i32,
@@ -1504,6 +1517,8 @@ fn adjust(api: &Api, st: &mut ItemsState, item: SettingItem, up: bool) {
         Tz => clamp_step(cur, up, -24, 28),
         #[cfg(feature = "g_disp")]
         Abr => clamp_step(cur, up, 0, 4),
+        #[cfg(feature = "g_disp")]
+        Bright => clamp_step(cur, up, 0, 3),
 
         #[cfg(feature = "g_keys")]
         Side1Short | Side1Long | Side2Short | Side2Long | BandLong => clamp_step(cur, up, 0, 10),
@@ -1610,6 +1625,8 @@ fn apply(api: &Api, st: &mut ItemsState, item: SettingItem, v: i32) {
         Tz => st.settings.boot_text_and_tune[NIGHT_AT + 1] = v as i8 as u8,
         #[cfg(feature = "g_disp")]
         Abr => st.settings.backlight_time = v as u8,
+        #[cfg(feature = "g_disp")]
+        Bright => st.settings.boot_text_and_tune[15] = v as u8,
 
         #[cfg(feature = "g_keys")]
         Side1Short => st.settings.side1_short = v as u8,
@@ -2017,6 +2034,8 @@ fn value_text_for(
                 _ => "OFF",
             },
         ),
+        #[cfg(feature = "g_disp")]
+        Bright => write_str(out, ["100%", "50%", "25%", "10%"][current_value(api, st, item) as usize & 3]),
         #[cfg(feature = "g_disp")]
         Abr => write_str(
             out,

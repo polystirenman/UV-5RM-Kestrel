@@ -57,7 +57,7 @@ You want `BOOTLOADER ANSWERED`.
 ## 3. Flash the firmware
 
 ```
-python3 tools/flash_bf.py release/firmware.BF PORT 645014d8930c6f48
+python3 tools/flash_bf.py release/firmware.BF PORT 63e109381fc7b68b
 ```
 
 The last argument is the start of the file's SHA-256 (see `release/SHA256SUMS`); the tool refuses a
@@ -67,8 +67,8 @@ The bootloader and the radio's calibration area are never written.
 
 ## 4. Install the apps
 
-Turn the radio on normally and leave it on its main screen. Then install all nine apps in one go
-(on Windows, put it all on one line without the `\`):
+Turn the radio on normally and leave it on its main screen. Then install all sixteen apps in one
+go (on Windows, put it all on one line without the `\`):
 
 ```
 python3 tools/cps_tool.py PORT app \
@@ -76,10 +76,17 @@ python3 tools/cps_tool.py PORT app \
   2 release/apps/2-locator.app 3 release/apps/3-spectrum.app \
   4 release/apps/4-band-sweep.app 5 release/apps/5-range-check.app \
   6 release/apps/6-satellite.app 7 release/apps/7-scanner.app \
-  8 release/apps/8-fm-radio.app
+  8 release/apps/8-fm-radio.app 9 release/apps/9-freq-copy.app \
+  10 release/apps/10-fox-hunt.app 11 release/apps/11-repeater-finder.app \
+  12 release/apps/12-band-scan.app 13 release/apps/13-activity-log.app \
+  14 release/apps/14-messages.app 15 release/apps/15-signal-chart.app
 ```
 
-Each app is read back and checked after it's written. Keep the slot numbers as shown: the firmware
+Each app is read back and checked after it's written. Slots 9–15 need the v1.1 firmware or later:
+flash it first.
+
+**Updating from v1.0.x:** flash the new firmware, then install `0-settings.app` (it has the new
+Brightness setting) and slots 9–15. Slots 1–8 haven't changed. Keep the slot numbers as shown: the firmware
 opens Spectrum from slot 3 (`#` `7`), and the `#` `5` range is shared with Spectrum and Scanner.
 
 ## 5. After flashing

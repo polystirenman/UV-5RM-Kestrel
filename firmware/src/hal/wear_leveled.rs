@@ -24,9 +24,10 @@ pub struct WearLeveledRegion<const PAYLOAD_LEN: usize> {
     header_size: u32,
 }
 
-impl<const PAYLOAD_LEN: usize> WearLeveledRegion<PAYLOAD_LEN> {
-    const SLOT_SIZE: u32 = PAYLOAD_LEN as u32 + 2;
+/// The largest payload any region uses (settings, 168 bytes).
+const MAX_PAYLOAD: usize = 168;
 
+impl<const PAYLOAD_LEN: usize> WearLeveledRegion<PAYLOAD_LEN> {
     pub const fn new(base_addr: u32, header_size: u32) -> Self {
         WearLeveledRegion {
             base_addr,
@@ -34,22 +35,49 @@ impl<const PAYLOAD_LEN: usize> WearLeveledRegion<PAYLOAD_LEN> {
         }
     }
 
+    fn raw(&self) -> Raw {
+        Raw {
+            base_addr: self.base_addr,
+            header_size: self.header_size,
+            len: PAYLOAD_LEN as u32,
+        }
+    }
+
+    pub fn load(&self, flash: &mut NorFlash) -> Option<[u8; PAYLOAD_LEN]> {
+        let mut buf = [0u8; PAYLOAD_LEN];
+        self.raw().load(flash, &mut buf).then_some(buf)
+    }
+
+    pub fn save(&self, flash: &mut NorFlash, payload: &[u8; PAYLOAD_LEN]) {
+        self.raw().save(flash, payload);
+    }
+}
+
+/// The region's logic, compiled once for every payload size (it was one
+/// copy per size): a header bitmap, then slots of payload + CRC-16.
+struct Raw {
+    base_addr: u32,
+    header_size: u32,
+    len: u32,
+}
+
+impl Raw {
+    fn slot_size(&self) -> u32 {
+        self.len + 2
+    }
+
     fn max_slots(&self) -> u32 {
-        let by_space = (SECTOR_SIZE - self.header_size) / Self::SLOT_SIZE;
+        let by_space = (SECTOR_SIZE - self.header_size) / self.slot_size();
         let by_header_bits = self.header_size * 8;
         by_space.min(by_header_bits)
     }
 
-    fn scan_bytes(&self) -> usize {
-        (self.max_slots() as usize).div_ceil(8)
-    }
-
     fn slot_addr(&self, index: u32) -> u32 {
-        self.base_addr + self.header_size + index * Self::SLOT_SIZE
+        self.base_addr + self.header_size + index * self.slot_size()
     }
 
     fn find_free_slot(&self, flash: &mut NorFlash) -> u32 {
-        let scan_len = self.scan_bytes();
+        let scan_len = (self.max_slots() as usize).div_ceil(8);
         debug_assert!(scan_len <= MAX_SCAN_BYTES);
 
         let mut bitmap = [0u8; MAX_SCAN_BYTES];
@@ -63,53 +91,35 @@ impl<const PAYLOAD_LEN: usize> WearLeveledRegion<PAYLOAD_LEN> {
         u32::MAX
     }
 
-    fn read_slot(
-        &self,
-        flash: &mut NorFlash,
-        index: u32,
-    ) -> Option<[u8; PAYLOAD_LEN]> {
-        let mut buf = [0u8; PAYLOAD_LEN];
+    /// The slot's payload into `buf` (`len` bytes); false on a bad CRC.
+    fn read_slot(&self, flash: &mut NorFlash, index: u32, buf: &mut [u8]) -> bool {
         let mut crc_buf = [0u8; 2];
         let addr = self.slot_addr(index);
-        flash.read_bytes(addr, &mut buf);
-        flash.read_bytes(addr + PAYLOAD_LEN as u32, &mut crc_buf);
-
-        if u16::from_le_bytes(crc_buf) == crc16_xmodem(&buf) {
-            Some(buf)
-        } else {
-            None
-        }
+        flash.read_bytes(addr, buf);
+        flash.read_bytes(addr + self.len, &mut crc_buf);
+        u16::from_le_bytes(crc_buf) == crc16_xmodem(buf)
     }
 
-    fn write_slot(
-        &self,
-        flash: &mut NorFlash,
-        index: u32,
-        payload: &[u8; PAYLOAD_LEN],
-    ) {
+    fn write_slot(&self, flash: &mut NorFlash, index: u32, payload: &[u8]) {
         let addr = self.slot_addr(index);
         flash.write_bytes(addr, payload);
-        flash.write_bytes(
-            addr + PAYLOAD_LEN as u32,
-            &crc16_xmodem(payload).to_le_bytes(),
-        );
+        flash.write_bytes(addr + self.len, &crc16_xmodem(payload).to_le_bytes());
     }
 
-    pub fn load(&self, flash: &mut NorFlash) -> Option<[u8; PAYLOAD_LEN]> {
+    #[inline(never)]
+    fn load(&self, flash: &mut NorFlash, buf: &mut [u8]) -> bool {
         let index = self.find_free_slot(flash);
-        if index >= self.max_slots() {
-            return None;
-        }
-        self.read_slot(flash, index)
+        index < self.max_slots() && self.read_slot(flash, index, buf)
     }
 
-    pub fn save(&self, flash: &mut NorFlash, payload: &[u8; PAYLOAD_LEN]) {
+    #[inline(never)]
+    fn save(&self, flash: &mut NorFlash, payload: &[u8]) {
         let index = self.find_free_slot(flash);
         let max_slots = self.max_slots();
 
-        if index < max_slots
-            && self.read_slot(flash, index).as_ref() == Some(payload)
-        {
+        let mut cur = [0u8; MAX_PAYLOAD];
+        let cur = &mut cur[..payload.len()];
+        if index < max_slots && self.read_slot(flash, index, cur) && cur == payload {
             return;
         }
 

@@ -3,7 +3,7 @@ the emulator (screen_emu.py) and saves each screen as a PNG.
 
   screenshots.py FIRMWARE.BF APPS_DIR OUT_DIR [SATS.txt [SCENE ...]]
 
-APPS_DIR holds 0-settings.app ... 8-fm-radio.app. SATS.txt is a satellite
+APPS_DIR holds 0-settings.app ... 15-signal-chart.app. SATS.txt is a satellite
 list (firmware/tools/satpack/sats.txt format); without it the Satellite
 screens are skipped. Building its table needs Rust (cargo). SCENE names
 (main_single, spectrum, ...) take only those; `readme` and `manual` take the
@@ -20,11 +20,14 @@ import subprocess
 import sys
 import tempfile
 
+import rf_models
 import screen_emu as emu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SLOTS = {"settings": 0, "channels": 1, "locator": 2, "spectrum": 3, "bandsweep": 4,
-         "rangecheck": 5, "satellite": 6, "scanner": 7, "fm": 8}
+         "rangecheck": 5, "satellite": 6, "scanner": 7, "fm": 8, "freqcopy": 9,
+         "foxhunt": 10, "rptfind": 11, "bandscan": 12, "actlog": 13, "messages": 14,
+         "sigchart": 15}
 
 # Demo channels: (name, MHz, duplex, offset MHz, tone Hz, mode)
 CHANNELS = [
@@ -363,6 +366,71 @@ class Scenes:
         r.run_ms(45000)
         r.press("7", after_ms=1500)
 
+    # --- apps 10-16 ---------------------------------------------------------
+
+    def freq_copy(self, r):
+        # Another radio close by on 446.00625 MHz with an 88.5 Hz tone.
+        r.rf.signals = [(446_006_250, 6_000, -40)]
+        rf_models.counter(r.rf, 446_006_250)
+        self.open_app(r, "freqcopy")
+        r.run_ms(5000)
+
+    def fox_hunt(self, r):
+        r.rf.signals = [(446_006_250, 6_000, -74)]
+        self.open_app(r, "foxhunt")
+        r.press("5", after_ms=300)
+        r.keys("44600625", after_ms=120)
+        r.run_ms(3000)
+
+    def repeater_finder(self, r):
+        # The demo repeater (channel 2): output 145.600, input 145.000 with
+        # 88.5 Hz, both busy while someone talks through it.
+        r.press("VM", after_ms=600)
+        r.keys("145600", after_ms=120)
+        r.run_ms(1000)
+        r.rf.signals = [(145_600_000, 6_000, -70), (145_000_000, 6_000, -96)]
+        read = r.rf.read
+        r.rf.read = lambda a: (0x8000 if a == 0x69 else
+                               (1803 if abs(r.rf.freq_hz() - 145_000_000) < 5000 else 0x8000)
+                               if a == 0x68 else read(a))
+        self.open_app(r, "rptfind")
+        r.run_ms(6000)
+
+    def band_scan(self, r):
+        r.rf.signals = [(446_031_250, 2_500, -82), (446_106_250, 2_500, -95)]
+        self.open_app(r, "bandscan")
+        r.press("MENU", after_ms=6000)        # PMR446
+
+    def activity_log(self, r):
+        r.rf.signals = TRAFFIC
+        self.open_app(r, "actlog")
+        r.press("#", after_ms=60000)          # log the memory channels a minute
+        r.press("*", after_ms=1500)           # the log
+
+    def messages(self, r):
+        nor = bytearray(r.nor.mem)
+        rf_models.patch_settings(nor, lambda p: p.__setitem__(slice(40, 48), b"N0CALL\0\0"))
+        r = emu.Radio(self.image, nor=bytes(nor))
+        r.run_ms(2500)
+        m = rf_models.Regs(r.rf)
+        self.open_app(r, "messages")
+        r.run_ms(1000)
+        for frm, text in ((b"TEST", b"Net tonight 20:00 on 433.500"),
+                          (b"DEMO", b"Copy, see you there. 73")):
+            r.rf.signals = [(r.rf.freq_hz(), 6_000, -84)]
+            m.inject(rf_models.frame(rf_models.packet(1, len(text), frm, b"ALL", text)))
+            r.run_ms(700)
+            r.rf.signals = []
+            r.run_ms(4000)
+        return r
+
+    def signal_chart(self, r):
+        # A station on the main screen's frequency, 2 s on air in every 7.
+        r.rf.signals = [(145_500_000, 6_000, -72, 7, 2, 0)]
+        self.open_app(r, "sigchart")
+        r.press("DOWN", after_ms=300)         # 0.5 s per column
+        r.run_ms(45000)
+
     def fm_list(self, r):
         self.open_app(r, "fm")
         r.hold("MENU", after_ms=3000)        # auto store
@@ -377,7 +445,9 @@ class Scenes:
               "channel_edit", "locator_edit", "spectrum_setup", "spectrum_peaks",
               "bandsweep_setup", "bandsweep_hits", "rangecheck_graph", "rangecheck_stats",
               "rangecheck_setup", "satellite_utc", "scanner_setup", "scanner_hits", "fm_list"]
-    ALL = README + MANUAL
+    APPS = ["freq_copy", "fox_hunt", "repeater_finder", "band_scan", "activity_log",
+            "messages", "signal_chart"]
+    ALL = README + MANUAL + APPS
 
 
 def main():
@@ -389,13 +459,13 @@ def main():
         image = os.path.join(t, "image.bin")
         open(image, "wb").write(decrypt_bf(bf))
         sc = Scenes(image, apps_dir, sats)
-        groups = {"readme": Scenes.README, "manual": Scenes.MANUAL}
+        groups = {"readme": Scenes.README, "manual": Scenes.MANUAL, "apps": Scenes.APPS}
         names = [n for g in only for n in groups.get(g, [g])] if only else Scenes.ALL
         for name in names:
             if name.startswith("satellite") and not sats:
                 continue
             r = sc.boot()
-            getattr(sc, name)(r)
+            r = getattr(sc, name)(r) or r
             path = os.path.join(out, name.replace("_", "-") + ".png")
             r.save_png(path)
             print("wrote", path)

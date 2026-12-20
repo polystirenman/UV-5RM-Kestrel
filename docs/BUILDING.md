@@ -38,6 +38,13 @@ python3 tools/check_app.py apps/rangecheck/init apps/rangecheck/link -o rangeche
 python3 tools/check_app.py apps/satellite/list apps/satellite/predict apps/satellite/track -o satellite.app --name Satellite
 python3 tools/check_app.py apps/scanner/scan apps/scanner/setup apps/scanner/hits -o scanner.app --name Scanner
 python3 tools/check_app.py apps/fm -o fm.app --name "FM radio"
+python3 tools/check_app.py apps/freqcopy -o freq-copy.app --name "Freq copy"
+python3 tools/check_app.py apps/foxhunt -o fox-hunt.app --name "Fox hunt"
+python3 tools/check_app.py apps/rptfind -o repeater-finder.app --name "Repeater finder"
+python3 tools/check_app.py apps/bandscan -o band-scan.app --name "Band scan"
+python3 tools/check_app.py apps/actlog apps/actlogview -o activity-log.app --name "Activity log"
+python3 tools/check_app.py apps/messages/start apps/messages/inbox -o messages.app --name Messages
+python3 tools/check_app.py apps/sigchart -o signal-chart.app --name "Signal chart"
 ```
 
 The first part listed is the one that starts. Install with `tools/cps_tool.py` (see
@@ -59,8 +66,8 @@ python3 tools/screenshots.py release/firmware.BF release/apps docs/screenshots \
     firmware/tools/satpack/sats.txt
 ```
 
-It takes about seven minutes. After the satellite list, `readme` takes only the README's pictures,
-`manual` only the user manual's, and scene names (`main_single`, `spectrum`, ...) only those. The
+It takes about ten minutes. After the satellite list, `readme` takes only the README's pictures,
+`manual` only the user manual's, `apps` only those of apps 10–16, and scene names (`main_single`, `spectrum`, ...) only those. The
 satellite screens need Rust to build the satellite table; leave the list out to skip them.
 
 ## Rules the code keeps to
@@ -76,7 +83,7 @@ satellite screens need Rust to build the satellite table; leave the list out to 
 | Path | What |
 |---|---|
 | `firmware/src` | The firmware: drivers (`drivers/`), radio control (`device/`), main screen (`ui/`), keys and modes (`app/`) |
-| `firmware/apps` | The nine apps |
+| `firmware/apps` | The sixteen apps |
 | `firmware/abi` | The firmware ↔ app interface |
 | `firmware/sgp4mini` | Small SGP4 orbit propagator used by Satellite and `satpack` |
 | `firmware/tools` | App packing and the satellite table tools |

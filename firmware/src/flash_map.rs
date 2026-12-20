@@ -66,10 +66,20 @@ pub mod addr {
     /// 32KB each app package: up to `abi::MAX_SEGMENTS` (4) sub-programs
     /// of 8KB (`ARENA_SIZE`) each
     pub const OVERLAY_SLOT_SIZE: u32 = 32 * 1024;
-    pub const OVERLAY_SLOT_COUNT: u8 = 9;
+    /// The first nine slots, in a row from `OVERLAY_APP_ADDR`.
+    const FIRST_SLOTS: u8 = 9;
+    /// Slots 10 to 16 sit in the free part of the app data area, from
+    /// 0x1B0000 to 0x1E8000 (once ACTIVITY LOG's, not installed since
+    /// RANGE CHECK took its first sector).
+    const MORE_SLOTS_ADDR: u32 = 0x1B_0000;
+    pub const OVERLAY_SLOT_COUNT: u8 = 16;
 
     pub const fn overlay_slot_addr(slot: u8) -> u32 {
-        OVERLAY_APP_ADDR + slot as u32 * OVERLAY_SLOT_SIZE
+        if slot < FIRST_SLOTS {
+            OVERLAY_APP_ADDR + slot as u32 * OVERLAY_SLOT_SIZE
+        } else {
+            MORE_SLOTS_ADDR + (slot - FIRST_SLOTS) as u32 * OVERLAY_SLOT_SIZE
+        }
     }
 
     /// Everything past the slots is app-private data. Apps reach it through
@@ -77,7 +87,7 @@ pub mod addr {
     /// `OVERLAY_APP_ADDR`, so firmware data can never be clobbered from an
     /// app. Firmware does not interpret this region.
     pub const OVERLAY_DATA_ADDR: u32 =
-        OVERLAY_APP_ADDR + OVERLAY_SLOT_SIZE * OVERLAY_SLOT_COUNT as u32;
+        OVERLAY_APP_ADDR + OVERLAY_SLOT_SIZE * FIRST_SLOTS as u32;
 }
 
 pub const FIRST_BOOT_MAGIC: [u8; 4] = *b"AURA";

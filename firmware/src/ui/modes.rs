@@ -96,7 +96,7 @@ where
         count,
         app,
     };
-    cache.numbered = true;
+    cache.numbered = 1;
     draw_list(lcd, "Mode", &mut source, index, false, cache);
 }
 
@@ -131,7 +131,7 @@ where
 {
     let sel = app.history_sel();
     let mut source = HistorySource { app };
-    cache.numbered = false;
+    cache.numbered = 0;
     draw_list(lcd, "History", &mut source, sel, false, cache);
 }
 

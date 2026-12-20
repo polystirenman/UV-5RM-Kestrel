@@ -48,9 +48,9 @@ pub(crate) trait ListSource {
 }
 
 pub(crate) struct Cache {
-    /// Rows numbered 1-9, 0 (the firmware's own lists, where a digit picks
-    /// the row); apps' lists aren't.
-    pub numbered: bool,
+    /// Row numbers: 0 none (apps' lists), 1 for 1-9, 0 (a digit picks the
+    /// row), 2 for 1-16 (the app list: two digits open 10-16).
+    pub numbered: u8,
     title: Option<TitleKey>,
     selected: Option<usize>,
     total: Option<usize>,
@@ -103,7 +103,7 @@ fn render_sel(
 impl Cache {
     pub fn new() -> Self {
         Cache {
-            numbered: false,
+            numbered: 0,
             title: None,
             selected: None,
             total: None,
@@ -223,7 +223,7 @@ fn draw_full<D>(
     show_arrows: bool,
     total: usize,
     top: usize,
-    numbered: bool,
+    numbered: u8,
 ) where
     D: DrawTarget<Color = Rgb565>,
 {
@@ -323,7 +323,7 @@ where
 
 fn draw_row<D>(
     lcd: &mut D,
-    numbered: bool,
+    numbered: u8,
     source: &mut dyn ListSource,
     index: usize,
     selected: usize,
@@ -353,13 +353,17 @@ fn draw_row<D>(
     let name_fg = if source.active(index) { Rgb565::new(0, 55, 6) } else { FG };
     let baseline = row_top + FONT_6X10.baseline as i32 + 2;
     let mut lx = 4;
-    if numbered && index < 10 {
-        let n = (index + 1) % 10;
-        t(lcd, super::char_at(b"0123456789", n), &FONT_6X10, 4, baseline, if is_selected { FG } else { DIM });
-        lx = 16;
+    let mut label: TextBuf<20> = TextBuf::new();
+    let n = index as u32 + 1;
+    if numbered == 2 || (numbered == 1 && n <= 10) {
+        // 1-16 right-aligned in the app list; 1-9, 0 elsewhere.
+        let _ = crate::ui::Out::u(&mut label, if numbered == 2 { n } else { n % 10 });
+        let x = if numbered == 2 { 17 - label.as_str().len() as i32 * 6 } else { 4 };
+        t(lcd, label.as_str(), &FONT_6X10, x, baseline, if is_selected { FG } else { DIM });
+        label = TextBuf::new();
+        lx = 10 + numbered as i32 * 6;
     }
 
-    let mut label: TextBuf<20> = TextBuf::new();
     source.label(index, &mut label);
     let label_is_empty = label.as_str().is_empty();
 

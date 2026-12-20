@@ -752,7 +752,7 @@ impl Buf {
         }
         self.i(s.min as i32);
         self.ch(b'/');
-        // Average, floored.
+        // Average, floored as the other app does.
         self.i(((s.sum + 200 * s.n as i32) as u32 / s.n as u32) as i32 - 200);
         self.ch(b'/');
         self.i(s.max as i32);

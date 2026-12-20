@@ -54,7 +54,31 @@ pub fn init_lcd_backlight_pin(gpioa: &pac::Gpioa) {
     gpioa.cfgr().modify(|_, w| unsafe { w.iomc4().bits(0b01) });
 }
 
-pub fn set_lcd_backlight(gpioa: &pac::Gpioa, on: bool) {
+/// Dimming: TMR14 CH1 drives PA4 through its MUX4 function (the only timer
+/// on this pin), 2 MHz count, period 100: 20 kHz, above hearing so it can't
+/// whine in the audio. Set up once; the pin only switches to it while dimmed.
+pub fn init_backlight_pwm(gpioa: &pac::Gpioa) {
+    let tmr = unsafe { &*pac::Tmr14::ptr() };
+    tmr.div().write(|w| unsafe { w.div().bits(59) });
+    tmr.pr().write(|w| unsafe { w.pr().bits(99) });
+    // PWM mode A: high while the count is below C1DT.
+    tmr.cm1_output().write(|w| unsafe { w.c1octrl().bits(0b110) });
+    tmr.cctrl().write(|w| w.c1en().set_bit());
+    tmr.ctrl1().write(|w| w.tmren().set_bit());
+    gpioa.muxl().modify(|_, w| unsafe { w.muxl4().bits(4) });
+}
+
+/// `duty` 0 is full brightness: a plain output, as before dimming existed;
+/// 1-99 is the PWM's high time in percent.
+pub fn set_lcd_backlight(gpioa: &pac::Gpioa, on: bool, duty: u16) {
+    let pwm = on && duty != 0;
+    if pwm {
+        let tmr = unsafe { &*pac::Tmr14::ptr() };
+        tmr.c1dt().write(|w| unsafe { w.c1dt().bits(duty) });
+    }
+    gpioa
+        .cfgr()
+        .modify(|_, w| unsafe { w.iomc4().bits(if pwm { 0b10 } else { 0b01 }) });
     if on {
         gpioa.scr().write(|w| unsafe { w.bits(BACKLIGHT_BIT) });
     } else {

@@ -63,7 +63,7 @@ where
 {
     let index = app.launcher_index();
     let mut source = LauncherSource(app);
-    cache.numbered = true;
+    cache.numbered = 2;
     draw_list(lcd, "Apps", &mut source, index, false, cache);
 
     let err = crate::app::overlay::take_load_err();

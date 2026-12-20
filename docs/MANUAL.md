@@ -1,7 +1,7 @@
 # Kestrel user manual
 
-For Kestrel v1.0.3 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
-the main screen, the keys, scanning, every setting and all nine apps. Installing the firmware is
+For Kestrel v1.1.0 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+the main screen, the keys, scanning, every setting and all sixteen apps. Installing the firmware is
 in [INSTALL.md](INSTALL.md).
 
 Every screenshot is the real firmware drawing its screen in an emulator with made-up demo
@@ -90,7 +90,8 @@ From left to right:
 - **Band selection:** `ALL`, `RANGE` (a custom range) or the short name of a band
   ([section 9](#9-band-selection-and-custom-ranges)).
 - **Clock:** local time, once something has set it (the FM radio's RDS, or Satellite's UTC page).
-- **Battery** icon.
+- **Battery** icon: four bars. While charging, the bars fill up in blue one after another
+  ([section 11](#battery-and-power-saving)).
 
 While you transmit, the left end shows the time on air (`00:12`), and in the last ten seconds
 before the transmit time limit a countdown (`END 9`).
@@ -394,6 +395,9 @@ sent at the start of the transmission. **Hold EXIT** cancels.
 
 Exactly three digits are sent as an **ANI call** to that number instead.
 
+**Caller ID:** DTMF digits heard while you listen on the main screen (another radio sending its
+ID, for example) pop up at the bottom of the screen.
+
 <img src="screenshots/dtmf.png" width="240" alt="DTMF digits">
 
 ### Key lock
@@ -418,8 +422,15 @@ no clock battery: the clock starts unset at every power-on.
 
 ### Battery and power saving
 
-- The battery icon shows the charge. If it reads wrong, Settings → System → Batt cal: measure the
-  battery with a meter and type the voltage.
+- The battery icon shows the charge in four bars, at about 12, 30, 47 and 65 % (of a 2-cell
+  pack: about 6.6, 7.1, 7.4 and 7.7 V). No bars means it's nearly flat. The reading pauses while
+  you transmit and for ten seconds after, so the bars don't drop on every over.
+- **Charging:** the radio has no charger signal, so it watches the voltage: when it stays about
+  0.2 V above its low for about 20 seconds, the bars fill up in blue one after another until the
+  charger comes out or the charge ends. It can't tell when the charger was already in at power-on,
+  or went in during the first 15 seconds after power-on or the first minute after a transmission.
+- If the icon reads wrong, Settings → System → Batt cal: measure the battery with a meter and type
+  the voltage.
 - **Battery saver** (hold **3**, levels 1–4) lets the receiver sleep in short spells when nothing
   is heard for a while; `PS` shows in the status bar. Higher levels sleep longer and may miss the
   start of a call.
@@ -503,6 +514,7 @@ Saved with the channel the active side is on (or with its VFO).
 | Backlight | Always, 5S, 10S, 15S, 20S | Time before the backlight goes off, or always on |
 | Auto lock | OFF, 5S, 10S, 15S | Lock the keys after this long without a key |
 | Theme | Normal, RED, Blue, Green, Amber, Mono | Same as `#` `4` |
+| Brightness | 100%, 50%, 25%, 10% | Screen backlight level |
 | Time zone | UTC−12 … UTC+14 | Local time = UTC + this |
 | Channels | Freq, Name, Name+freq | What a channel card shows |
 
@@ -563,7 +575,8 @@ own position; a few kilometres off makes no difference to satellite passes.
 ## 13. Apps
 
 Press **MENU** on the main screen for the app list. **UP / DOWN** and **MENU**, or the app's
-number, open one. **EXIT** goes back, from inside an app too; apps show their keys on the bottom
+number, open one: **1–9**, **0** for 10, and **1** then **0–6** for 10–16 (press the second digit
+within half a second; a **1** on its own opens Settings after that). **EXIT** goes back, from inside an app too; apps show their keys on the bottom
 line. Apps that keep settings save them between uses.
 
 <img src="screenshots/app-list.png" width="240" alt="App list">
@@ -579,6 +592,13 @@ line. Apps that keep settings save them between uses.
 | 7 | [Satellite](#satellite) | Pass predictions and tracking |
 | 8 | [Scanner](#scanner) | Band scanning with hit lists |
 | 9 | [FM radio](#fm-radio) | FM broadcast |
+| 10 | [Freq copy](#freq-copy) | Copying another radio's frequency and tone |
+| 11 | [Fox hunt](#fox-hunt) | Finding a hidden transmitter |
+| 12 | [Repeater finder](#repeater-finder) | A repeater's input and tone |
+| 13 | [Band scan](#band-scan) | Scanning PMR446, marine, airband and more without channels |
+| 14 | [Activity log](#activity-log) | Recording every signal heard |
+| 15 | [Messages](#messages-app) | Short texts between radios |
+| 16 | [Signal chart](#signal-chart) | One frequency's signal over time |
 
 The number in the list is one more than the app's install slot (Settings is slot 0).
 
@@ -871,6 +891,139 @@ clock and time zone. When the sleep timer runs out, the radio goes quiet and the
 
 There are 29 memories. The app opens on the last station played, also after power-off.
 
+### Freq copy
+
+<img src="screenshots/freq-copy.png" width="240" alt="Freq copy">
+
+Copies another radio's frequency and tone. Put the other radio a metre or two away and key it.
+The app reads the strongest carrier with the RF chip's frequency counter, trying the VHF and UHF
+front ends in turn until three readings agree, and rounds it to the nearest 2.5 or 6.25 kHz
+step. Then it listens for a CTCSS tone or DCS code until it reads the same one twice.
+
+| Key | Does |
+|---|---|
+| MENU | Save the frequency and tone to the active side's VFO (once found) |
+| 0 | Start again |
+| EXIT | Leave |
+
+It never transmits. A strong signal from elsewhere can be read instead, so keep the other radio
+close and on low power.
+
+### Fox hunt
+
+<img src="screenshots/fox-hunt.png" width="240" alt="Fox hunt">
+
+A large signal meter for finding a hidden transmitter. It shows the level in dBm, a bar, the peak
+so far, and `Closer +`, `Farther -` or `Same` as the signal changes.
+
+| Key | Does |
+|---|---|
+| 5 | Type the frequency (MHz, `44600625` = 446.00625) |
+| MENU | Calibrate: type how far you are from the transmitter now (`1` `0` = 1.0 km) |
+| 1 | Audio on / off |
+| 0 | Reset the peak and the calibration |
+| EXIT | Leave |
+
+After calibrating it shows a rough distance (`About 0.6 km`). It's an estimate from the signal
+level: buildings, hills and your body change it a lot. It never transmits.
+
+### Repeater finder
+
+<img src="screenshots/repeater-finder.png" width="240" alt="Repeater finder">
+
+Finds a repeater's input and the tone it needs, from its output. Tune the VFO to the repeater's
+output first, then open the app. While someone talks through the repeater, it checks the usual
+input frequencies for that band for the same traffic and reads the tone on them:
+
+| Band | Inputs checked |
+|---|---|
+| 2 m (144–146 MHz) | −600 kHz and +600 kHz |
+| 70 cm (420–450 MHz) | −7.6 MHz and +1.6 MHz |
+
+Each candidate shows how often it was seen and its tone. **UP / DOWN** pick one, **MENU** saves the
+repeater (output, shift and tone) to a channel number you type, **EXIT** leaves. It never
+transmits.
+
+### Band scan
+
+<img src="screenshots/band-scan.png" width="240" alt="Band scan">
+
+Ready-made frequency lists to scan without programming channels (European allocations): PMR446,
+LPD433, marine VHF, airband (AM), 2 m simplex and repeaters, 70 cm simplex, 70 cm repeaters.
+**UP / DOWN** and **MENU** pick a list. The scan stops on a signal above the squelch level and
+plays it until two seconds after it ends, then carries on.
+
+| Key | Scanning | Paused |
+|---|---|---|
+| MENU | Pause | Resume |
+| UP / DOWN | Next / previous channel | Next / previous channel |
+| \* / # | Squelch level up / down | Squelch level up / down |
+| Side 1 | Skip this channel until you leave the list | Listen here |
+| EXIT | Back to the lists (hold: leave) | Back to the lists (hold: leave) |
+
+### Activity log
+
+<img src="screenshots/activity-log.png" width="240" alt="Activity log">
+
+Leave it running and it records every signal it hears, on a frequency range or on your memory
+channels (the first 160): the time, frequency, peak strength and how long. The log keeps about
+20,000 entries; when it's full, the oldest go first. It stays on the radio after power-off.
+
+**Setup:** **MENU** next field, **UP / DOWN** change it, digits type the START and STOP
+frequencies (MHz) or the TIME (HHMM, sets the radio's clock). **#** starts logging.
+
+**Logging:** **#** stops, **\*** opens the log, **0** the busiest frequencies (logging pauses and
+carries on as a new session when you come back), **EXIT** stops and leaves.
+
+**Log and busiest list:** **UP / DOWN** scroll, **MENU** tunes the VFO there, hold **MENU** saves it
+to a free memory channel (named `LOG` and the frequency, TX locked), **EXIT** back. In the log,
+hold **0** then **MENU** clears it. Without the clock set, times count from the start of the
+session.
+
+### Messages app
+
+<img src="screenshots/messages.png" width="240" alt="Messages">
+
+Short texts, up to 36 characters, on the VFO frequency (its shift, power, tone and TX lock apply).
+They go to every radio listening there with a compatible messenger; each one that receives a text
+answers with a receipt, and the text shows `Delivered`. With no receipt in 6 seconds it's sent
+once more, then marked `No ACK`.
+
+The first time, it asks for your **callsign** (up to 8 characters, sent with every message and
+by Range check): digits type letters (press again within a second for the next one), **\***
+switches letters / digits, **EXIT** deletes, **MENU** saves.
+
+| Key | Does |
+|---|---|
+| MENU | Write a text: multi-tap letters, **\*** ABC / abc / 123, **EXIT** deletes, **MENU** sends |
+| UP / DOWN | Scroll |
+| # | Change your callsign |
+| 0 0 | Clear all texts |
+| EXIT | Leave |
+
+Texts arrive only while the app is open. The last 256 are kept on the radio. Transmitting needs
+the VFO frequency to be allowed (band lock, No TX, TX lock). The app also answers Range check
+pings from other radios.
+
+### Signal chart
+
+<img src="screenshots/signal-chart.png" width="240" alt="Signal chart">
+
+The signal strength on one frequency over time. Each of the 140 columns covers a stretch of time
+(0.5 s to 5 minutes): a bar up to its strongest reading, a dot at its average, the bar blue when
+the squelch opened. Below: now, maximum, average, and how much of the time the squelch was open.
+
+| Key | Does |
+|---|---|
+| 5 | Type another frequency (it starts on the main screen's) |
+| UP / DOWN | Time per column (clears the chart) |
+| MENU | Pause / resume |
+| 1 | Audio on / off |
+| 0 | Clear |
+| EXIT | Leave |
+
+The time per column and audio setting are kept.
+
 ## 14. Working with a computer
 
 The radio talks to a computer through a Baofeng programming cable, with the Python tools in
@@ -903,6 +1056,7 @@ CSV's Mode column sets FM, AM or USB per channel.
 | Satellite: `Set position: Settings` | Settings → System → Lat and Lon |
 | Satellite: `No pass in 24h` or `TLE … old` | Load fresh satellite data |
 | Battery reading wrong | Settings → System → Batt cal |
+| Charging doesn't show | Plug the charger in with the radio on, at least 15 s after power-on and a minute after transmitting: the icon only notices the voltage rising |
 | Everything is red or one colour | A theme: `#` `4` until normal |
 | An app or computer tool gets no answer | The radio must be on at the main screen, not in an app; push the cable in fully |
 
@@ -937,6 +1091,6 @@ your country's rules.
 
 ### Memory
 
-- 1000 channels, 9 app slots, two VFOs and 29 FM memories.
+- 1000 channels, 16 app slots, two VFOs and 29 FM memories.
 - Settings, channels, apps and satellite data live in the radio's memory chip, so flashing new
   firmware keeps them.
