@@ -33,7 +33,7 @@ This firmware fits only one hardware version. Radios that look the same can have
 
 | Screen says | What to do |
 |---|---|
-| `5RHNRFB-YP07` | Right hardware, carry on |
+| `5RHNRF B` (or `5RHNRF-B`), then `V0.07`, then `FACTORY`; or `5RHNRFB-YP07` on one line | Right hardware, carry on. Kestrel is developed on a radio that shows the first form |
 | Anything else | **Don't flash it.** It may boot but not transmit or receive |
 
 ## Main screen

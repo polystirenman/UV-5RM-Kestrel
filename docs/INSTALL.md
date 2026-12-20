@@ -1,7 +1,8 @@
 # Installing
 
 > **Read this first.** Once a stock radio is flashed it can't go back, and CHIRP stops working with
-> it. Only flash a radio whose ID screen says `5RHNRFB-YP07` (turn it on while holding **8**).
+> it. Only flash a radio whose ID screen (turn it on while holding **8**) says `5RHNRF B` and
+> `V0.07`, or `5RHNRFB-YP07`: see the [README](../README.md#check-your-radio-first).
 
 ## What you need
 
