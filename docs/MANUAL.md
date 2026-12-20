@@ -1,6 +1,6 @@
 # Kestrel user manual
 
-For Kestrel v1.0.2 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+For Kestrel v1.0.3 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
 the main screen, the keys, scanning, every setting and all nine apps. Installing the firmware is
 in [INSTALL.md](INSTALL.md).
 
@@ -67,7 +67,8 @@ screens with your own channels.
 | | | \* | Lock / unlock the keys |
 
 **`#` then:** 1 swap A and B · 2 copy active side to the other · 3 reverse · 4 next colour theme ·
-5 scan range from A to B · 6 frequency history · 7 Spectrum · 9 priority channel · 0 monitor.
+5 scan range from A to B · 6 frequency history · 7 Spectrum · 8 tone search · 9 priority channel ·
+0 monitor.
 
 ## 3. The main screen
 
@@ -147,6 +148,12 @@ Changes made with a key show a one-line message for three seconds at the bottom,
   Again turns it off.
 - **Tones:** a channel with a receive tone (CTCSS) or code (DCS) stays quiet unless the signal
   carries that tone.
+- **Tone search:** `#` `8` while a signal is coming in, for example a repeater talking. The radio
+  listens for its tone or DCS code for up to 4 seconds and, when it hears one, makes it the active
+  side's tone both ways (`Tone TS88.5`; saved to the channel or the VFO). `Tone not found` means it
+  heard none and changed nothing. Any key stops the search.
+
+  <img src="screenshots/tone-search.png" width="240" alt="Tone search found 88.5 Hz">
 - **Squelch tail removal (STE):** the burst of noise at the end of a transmission is muted. It works
   with radios that send a tail tone; set it in Settings → Audio → STE.
 - **FM, AM and USB** are chosen per channel (hold **8**, or the Mode tile). AM uses the RF chip's
@@ -195,7 +202,8 @@ the Step tile). 8.33 kHz follows the airband channel grid.
 ### Two sides: A and B
 
 **A/B** makes the other side active. With **dual watch** on (hold **7**), the radio listens to both
-sides in turn and stops on the one that has a signal; card B appears in place of the tiles. The
+sides in turn and stops on the one that has a signal, then stays there about 2 seconds after the
+signal ends (and after you transmit) so you hear the reply; card B appears in place of the tiles. The
 `DWR` flag shows in the status bar. `#` `1` swaps the two sides, `#` `2` copies the active side
 onto the other.
 
@@ -295,6 +303,7 @@ Press **#**: a map of the shortcuts shows at the bottom until the next key. Then
 | 5 | Set the scan range from the A frequency to the B frequency |
 | 6 | Frequency history |
 | 7 | Open Spectrum (on the `#` `5` range if one is set) |
+| 8 | Tone search: find the tone of the signal being received and set it ([section 4](#4-receiving)) |
 | 9 | Make this channel the priority channel (again to clear it) |
 | 0 | Monitor on / off |
 
@@ -341,7 +350,7 @@ Quicker: tune A to one end and B to the other, then `#` `5`. `#` `7` opens Spect
 - **On a channel**, the scan goes through the channels in the band selection that have **Scan**
   switched on (Settings → This channel → Scan this one, or the Channels app).
 - **On the VFO**, it steps through the custom range, or through the whole tuning range if none is
-  set.
+  set (jumping 560–740 MHz, which the radio can't receive).
 
 When it finds a signal it stops, if the audio opens within a second (a signal without the
 channel's tone is passed by). What happens next is **Settings → All channels → Scan mode**:
@@ -356,11 +365,13 @@ While scanning:
 
 - **UP / DOWN** set the direction and move on at once.
 - **Side 1** skips this channel until the scan ends (on the VFO, just moves on).
+- **Side 2** takes this channel out of the scan list for good (`Scan list Off`); turn its Scan
+  setting back on to return it.
 - **BAND** stops and opens the band list.
 - **EXIT** or **hold #** stops.
 
-**Priority channel:** with one set (`#` `9` on a channel), the scan checks it about every
-1.5 seconds and goes there when it's active.
+**Priority channel:** with one set (`#` `9` on a channel), the scan checks it every ten channels
+(about twice a second) and goes there when it's active.
 
 For scanning whole bands with hit lists, see the [Scanner](#scanner), [Band sweep](#band-sweep) and
 [Spectrum](#spectrum) apps.

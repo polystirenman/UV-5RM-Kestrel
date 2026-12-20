@@ -3,16 +3,28 @@ use crate::device::keypad::{KeyEvent, KeyEventKind, KeyId};
 use crate::device::radio::FreqRanges;
 use cortex_m::peripheral::SYST;
 
-// Ticks of the 50 ms poll.
-const SCAN_LOST_TIME_TICKS: u16 = 100; // 5 s
-const SCAN_FIND_TIME_TICKS: u16 = 20; // 1 s
-const SCAN_STEP_DWELL_TICKS: u16 = 2; // 100 ms: the squelch debounce (2 polls) fits
-const SCAN_START_DWELL_TICKS: u16 = 8; // 400 ms
+// The hop itself counts poll ticks (about 10-12 ms each: main.rs runs the
+// polls every 5th 2 ms pass), so the scan stays as fast as the loop. The
+// holds are real time, in uptime units of 100 us: they were once written
+// as 50 ms ticks and came out 4-5 times too short.
+const SCAN_STEP_DWELL_TICKS: u16 = 2; // the squelch debounce (2 polls) fits
 const SQUELCH_DEBOUNCE_TICKS: u8 = 3;
+const SCAN_LOST_TIME: u32 = 50_000; // 5 s
+const SCAN_FIND_TIME: u32 = 10_000; // 1 s
+const SCAN_START_DWELL: u32 = 4_000; // 400 ms
 /// After a stop, how long the audio (squelch and the channel's CTCSS/DCS)
 /// has to open before the scan gives up and moves on: a carrier with the
 /// wrong tone, or none, isn't held.
-const TONE_CHECK_TICKS: u8 = 20; // 1 s
+const TONE_CHECK_TIME: u32 = 10_000; // 1 s
+
+fn now() -> u32 {
+    crate::hal::uptime::now32()
+}
+
+/// `t` reached or passed (wrap-safe for holds under 3 days).
+fn due(t: u32) -> bool {
+    now().wrapping_sub(t) < 1 << 31
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScanPhase {
@@ -27,9 +39,11 @@ pub(super) struct ScanState {
     phase: ScanPhase,
     up: bool,
     dwell_ticks: u16,
+    /// End of a hold (start, Time, Carr grace, Search), uptime units.
+    until: u32,
     sq_debounce: u8,
-    /// Ticks left for the audio to open at this stop, and whether it has.
-    tone_ticks: u8,
+    /// When the audio must have opened at this stop, and whether it has.
+    tone_until: u32,
     heard: bool,
     /// Hops since the priority channel was last checked.
     hops: u8,
@@ -45,8 +59,9 @@ impl ScanState {
             phase: ScanPhase::Scanning,
             up: true,
             dwell_ticks: 0,
+            until: 0,
             sq_debounce: 0,
-            tone_ticks: 0,
+            tone_until: 0,
             heard: false,
             hops: 0,
             resume: None,
@@ -118,7 +133,7 @@ pub(super) fn enter(app: &mut App, syst: &mut SYST) {
     }
 
     app.scan = ScanState {
-        dwell_ticks: SCAN_START_DWELL_TICKS,
+        until: now().wrapping_add(SCAN_START_DWELL),
         ..ScanState::new()
     };
     app.mode = Mode::Scan;
@@ -149,7 +164,8 @@ fn hop(app: &mut App, syst: &mut SYST) {
             }
         }
         ChVfoMode::Vfo => {
-            let (lo, hi) = if modes::is_custom(app.chan_mode) {
+            let custom = modes::is_custom(app.chan_mode);
+            let (lo, hi) = if custom {
                 (app.range_lo_hz, app.range_hi_hz)
             } else {
                 FreqRanges::hardware().bounds()
@@ -160,11 +176,18 @@ fn hop(app: &mut App, syst: &mut SYST) {
                 s.rx_freq_hz = lo;
             }
             s.rx_freq_hz = wrap_freq(s.rx_freq_hz, step_deci_hz, up, lo, hi);
+            // The chip can't receive 560-740 MHz: a scan over the whole
+            // tuning range jumps the gap.
+            if !custom && s.rx_freq_hz > 560_000_000 && s.rx_freq_hz < 740_000_000 {
+                s.rx_freq_hz = if up { 740_000_000 } else { 560_000_000 };
+            }
             s.auto_modulation();
             s.refresh_cfg_freqs();
         }
     }
     app.scan.phase = ScanPhase::Scanning;
+    // A start hold, if any, is over; keeps `until` recent for `due`.
+    app.scan.until = now();
     app.scan.dwell_ticks = SCAN_STEP_DWELL_TICKS;
     app.scan.sq_debounce = 0;
     app.apply_watching_to_radio(syst);
@@ -186,9 +209,7 @@ pub(super) fn poll(app: &mut App, syst: &mut SYST) {
     if app.scan.phase != ScanPhase::Scanning && !app.scan.heard {
         if app.radio.audio_is_open() {
             app.scan.heard = true;
-        } else if app.scan.tone_ticks > 0 {
-            app.scan.tone_ticks -= 1;
-        } else {
+        } else if due(app.scan.tone_until) {
             return hop(app, syst);
         }
     }
@@ -199,27 +220,24 @@ pub(super) fn poll(app: &mut App, syst: &mut SYST) {
                 app.scan.dwell_ticks -= 1;
                 return;
             }
+            if !due(app.scan.until) {
+                return;
+            }
             if squelch_open {
                 if app.scan.sq_debounce < SQUELCH_DEBOUNCE_TICKS {
                     app.scan.sq_debounce += 1;
                     return;
                 }
                 app.scan.heard = false;
-                app.scan.tone_ticks = TONE_CHECK_TICKS;
-                match app.settings.scan_mode {
-                    0 => {
-                        app.scan.phase = ScanPhase::WaitTime;
-                        app.scan.dwell_ticks = SCAN_LOST_TIME_TICKS;
-                    }
-                    2 => {
-                        app.scan.phase = ScanPhase::Stop;
-                        app.scan.dwell_ticks = SCAN_FIND_TIME_TICKS;
-                    }
-                    _ => {
-                        app.scan.phase = ScanPhase::WaitLost;
-                        app.scan.dwell_ticks = SCAN_LOST_TIME_TICKS;
-                    }
-                }
+                let t = now();
+                app.scan.tone_until = t.wrapping_add(TONE_CHECK_TIME);
+                let (phase, hold) = match app.settings.scan_mode {
+                    0 => (ScanPhase::WaitTime, SCAN_LOST_TIME),
+                    2 => (ScanPhase::Stop, SCAN_FIND_TIME),
+                    _ => (ScanPhase::WaitLost, SCAN_LOST_TIME),
+                };
+                app.scan.phase = phase;
+                app.scan.until = t.wrapping_add(hold);
                 return;
             }
             hop(app, syst);
@@ -227,33 +245,26 @@ pub(super) fn poll(app: &mut App, syst: &mut SYST) {
         // Fixed hold, then move on regardless of whether the carrier is
         // still present ("Time" mode).
         ScanPhase::WaitTime => {
-            if app.scan.dwell_ticks > 0 {
-                app.scan.dwell_ticks -= 1;
-                return;
+            if due(app.scan.until) {
+                hop(app, syst);
             }
-            hop(app, syst);
         }
         // Pause indefinitely while carrier is present; once it drops, wait
         // out a grace period before resuming ("Carrier" mode).
         ScanPhase::WaitLost => {
             if squelch_open {
-                app.scan.dwell_ticks = SCAN_LOST_TIME_TICKS;
-            } else if app.scan.dwell_ticks > 0 {
-                app.scan.dwell_ticks -= 1;
-                if app.scan.dwell_ticks == 0 {
-                    app.scan.phase = ScanPhase::WaitRecall;
-                }
+                app.scan.until = now().wrapping_add(SCAN_LOST_TIME);
+            } else if due(app.scan.until) {
+                app.scan.phase = ScanPhase::WaitRecall;
             }
         }
         ScanPhase::WaitRecall => hop(app, syst),
         // Found a signal in "Search" mode: hold briefly, then stop
         // scanning entirely.
         ScanPhase::Stop => {
-            if app.scan.dwell_ticks > 0 {
-                app.scan.dwell_ticks -= 1;
-                return;
+            if due(app.scan.until) {
+                exit(app, syst);
             }
-            exit(app, syst);
         }
     }
 }
@@ -268,13 +279,20 @@ pub(super) fn dispatch(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
             app.scan.up = false;
             hop(app, syst);
         }
-        // Skip what the scan stopped on: a channel stays out until the scan
-        // ends; on the VFO it just moves on.
-        (KeyEventKind::Single, KeyId::Side1) => {
+        // Skip what the scan stopped on: with Side 1 a channel stays out
+        // until the scan ends, with Side 2 its Scan flag is cleared (out of
+        // the scan list for good). On the VFO both just move on.
+        (KeyEventKind::Single, KeyId::Side1 | KeyId::Side2) => {
             let s = &app.sides[app.master];
             if s.vfo_chan == ChVfoMode::Channel {
-                let n = s.channel_num as usize;
-                app.scan.skip[n / 8] |= 1 << (n % 8);
+                let n = s.channel_num;
+                app.scan.skip[n as usize / 8] |= 1 << (n % 8);
+                if ev.key == KeyId::Side2 {
+                    let mut ch = app.storage.read_channel(n);
+                    ch.set_scan_add(false);
+                    app.storage.write_channel_rmw(n, &ch);
+                    app.toast(super::TOAST_SCAN);
+                }
             }
             hop(app, syst);
         }
@@ -289,7 +307,7 @@ pub(super) fn dispatch(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
     }
 }
 
-const PRIO_EVERY: u8 = 10; // about every 1.5 s
+const PRIO_EVERY: u8 = 10; // hops of ~35 ms: about every 0.4 s
 
 /// The priority channel, number + 1 (0 = none), in settings bytes 67-68:
 /// spare boot-text bytes the settings app keeps as they are.

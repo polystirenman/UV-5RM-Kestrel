@@ -1,7 +1,7 @@
 use super::font::{MonoFont, FONT_5X8, FONT_6X10};
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
+use embedded_graphics::primitives::Rectangle;
 
 use super::backdrop::draw_backdrop;
 use super::{TextBuf, SCREEN_H, SCREEN_W};
@@ -309,10 +309,7 @@ pub(crate) fn fill<D>(lcd: &mut D, x: i32, y: i32, w: i32, h: i32, c: Rgb565)
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    Rectangle::new(Point::new(x, y), Size::new(w as u32, h as u32))
-        .into_styled(PrimitiveStyle::with_fill(c))
-        .draw(lcd)
-        .ok();
+    lcd.fill_solid(&Rectangle::new(Point::new(x, y), Size::new(w as u32, h as u32)), c).ok();
 }
 
 pub(crate) fn draw_title<D>(lcd: &mut D, title: &str)
@@ -347,13 +344,10 @@ fn draw_row<D>(
     }
 
     if is_selected {
-        Rectangle::new(
+        lcd.fill_solid(&Rectangle::new(
             Point::new(0, row_top),
             Size::new(SCREEN_W as u32, ROW_HEIGHT as u32),
-        )
-        .into_styled(PrimitiveStyle::with_fill(SELECT_BG))
-        .draw(lcd)
-        .ok();
+        ), SELECT_BG).ok();
     }
     let fg = FG;
     let name_fg = if source.active(index) { Rgb565::new(0, 55, 6) } else { FG };
@@ -479,13 +473,10 @@ fn draw_cursor_box<D>(
     let ch = text.chars().nth(cursor_index).unwrap_or(' ');
     let cursor_x = x0 + cursor_index as i32 * char_w;
     let inverted = if fg == FG { BG } else { FG };
-    Rectangle::new(
+    lcd.fill_solid(&Rectangle::new(
         Point::new(cursor_x, row_top),
         Size::new(char_w as u32, ROW_HEIGHT as u32),
-    )
-    .into_styled(PrimitiveStyle::with_fill(fg))
-    .draw(lcd)
-    .ok();
+    ), fg).ok();
 
     let mut ch_buf = [0u8; 4];
     t(lcd, ch.encode_utf8(&mut ch_buf), &FONT_6X10, cursor_x, baseline_y, inverted);

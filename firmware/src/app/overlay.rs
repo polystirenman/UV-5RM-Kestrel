@@ -8,15 +8,15 @@ use cortex_m::peripheral::{SCB, SYST};
 use crate::ui::font::{FONT_5X8, FONT_6X10, FONT_9X18, FONT_FREQ};
 use embedded_graphics::pixelcolor::{raw::RawU16, Rgb565};
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
+use embedded_graphics::primitives::Rectangle;
 
 use super::convert::{
     modulation_from_raw, power_from_raw, power_to_raw, subaudio_from_code,
     subaudio_from_index, subaudio_index, subaudio_to_code,
 };
-use super::{settings, App, ChVfoMode, Mode};
+use super::{App, ChVfoMode, Mode};
 use crate::device::keypad::KeyEvent;
-use crate::device::radio::{self, RawTone, SubAudio};
+use crate::device::radio::SubAudio;
 use crate::drivers::st7735::{St7735, HEIGHT, WIDTH};
 use crate::flash_map::addr;
 use crate::ui::{draw_list as draw_list_widget, Cache, ListSource};
@@ -467,9 +467,7 @@ pub(crate) fn draw(lcd: &mut St7735<'_>, app: &mut App, syst: &mut SYST) {
         unsafe { core::ptr::read(core::ptr::addr_of!(NEEDS_FULL_CLEAR)) };
     if needs_clear {
         unsafe { NEEDS_FULL_CLEAR = false };
-        Rectangle::new(Point::zero(), Size::new(WIDTH as u32, HEIGHT as u32))
-            .into_styled(PrimitiveStyle::with_fill(Rgb565::BLACK))
-            .draw(lcd)
+        lcd.fill_solid(&Rectangle::new(Point::zero(), Size::new(WIDTH as u32, HEIGHT as u32)), Rgb565::BLACK)
             .ok();
     }
 
@@ -500,12 +498,10 @@ extern "C" fn api_fill_rect(x: i16, y: i16, w: u16, h: u16, rgb565: u16) {
     }
     let lcd = unsafe { &mut *lcd_ptr };
     let color = Rgb565::from(RawU16::new(rgb565));
-    Rectangle::new(
-        Point::new(x as i32, y as i32),
-        Size::new(w as u32, h as u32),
+    lcd.fill_solid(
+        &Rectangle::new(Point::new(x as i32, y as i32), Size::new(w as u32, h as u32)),
+        color,
     )
-    .into_styled(PrimitiveStyle::with_fill(color))
-    .draw(lcd)
     .ok();
 }
 
@@ -1171,24 +1167,10 @@ extern "C" fn api_set_subaudio_scan_filter(on: bool) {
 #[inline(never)]
 extern "C" fn api_detect_subaudio() -> i32 {
     let (app, syst) = (app_ref(), syst_ref());
-    match app.radio_mut().detect_subaudio_raw(syst) {
-        RawTone::None => -1,
-        RawTone::Ctcss(raw) => {
-            let tenths = radio::ctcss_raw_to_tenths_hz(raw);
-            match radio::find_standard_ctcss(tenths, &settings::CTCSS_TABLE) {
-                Some(hz) => subaudio_index(SubAudio::Ctcss(hz)),
-                None => -2,
-            }
-        }
-        RawTone::Dcs(raw) => {
-            match radio::find_standard_dcs(raw, &settings::DCS_TABLE) {
-                Some(code) => subaudio_index(SubAudio::Dcs {
-                    code,
-                    inverted: false,
-                }),
-                None => -2,
-            }
-        }
+    match super::side_ops::heard_tone(app, syst) {
+        Ok(SubAudio::None) => -1,
+        Ok(sub) => subaudio_index(sub),
+        Err(()) => -2,
     }
 }
 

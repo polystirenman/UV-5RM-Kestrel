@@ -284,6 +284,16 @@ class Scenes:
     def toast(self, r):
         r.hold("1", after_ms=300)            # step
 
+    def tone_search(self, r):
+        # The emulated RF chip has no sub-tone decoder: report 88.5 Hz
+        # (REG_68 1803, no DCS in REG_69) while a signal is on the air.
+        read = r.rf.read
+        r.rf.read = lambda a: (0x8000 if a == 0x69 else
+                               (1803 if r.rf.signals else 0x8000) if a == 0x68 else read(a))
+        r.rf.signals = [(145_500_000, 8000, -70)]
+        r.press("#", after_ms=150)
+        r.press("8", after_ms=1200)
+
     def settings_groups(self, r):
         self.open_app(r, "settings")
 
@@ -362,7 +372,7 @@ class Scenes:
               "locator", "spectrum", "bandsweep", "rangecheck", "satellite", "satellite_track",
               "scanner", "fm"]
     MANUAL = ["tiles", "band_menu", "range_input", "scan", "shortcuts", "freq_entry", "vfo",
-              "history", "dtmf", "toast", "settings_groups", "settings_channel", "settings_audio",
+              "history", "dtmf", "toast", "tone_search", "settings_groups", "settings_channel", "settings_audio",
               "settings_display", "settings_keys", "settings_ani", "settings_system",
               "channel_edit", "locator_edit", "spectrum_setup", "spectrum_peaks",
               "bandsweep_setup", "bandsweep_hits", "rangecheck_graph", "rangecheck_stats",

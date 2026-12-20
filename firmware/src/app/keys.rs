@@ -111,6 +111,11 @@ const SPECTRUM_SLOT: usize = 3;
 
 fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
     app.dual_hold_ticks = DUAL_STANDBY_HOLD_TICKS;
+    // A key ends a tone search at the next poll (receiver back to normal);
+    // `#` `8` again starts a new one.
+    if app.tone_find != 0 && ev.kind == KeyEventKind::Press {
+        app.tone_find = 1;
+    }
 
     if app.dtmf_dial.is_some() {
         dispatch_dtmf_dial(app, ev);
@@ -170,7 +175,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
             // `#` then a digit: 1 swaps A and B, 2 copies
             // the active side to the other, 3 reverse, 5 sets the scan range
             // to A..B, 7 opens SPECTRUM (slot 3) on it, 0 monitor, 4 night
-            // red, 6 frequency history, 9 priority channel.
+            // red, 6 frequency history, 8 tone search, 9 priority channel.
             if core::mem::take(&mut app.pound_fn) {
                 match digit_value(ev.key) {
                     Some(1) => super::side_ops::swap_sides(app, syst, false),
@@ -179,6 +184,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
                     Some(0) => keyfn::invoke(app, syst, keyfn::KeyFunction::Monitor),
                     Some(5) => modes::set_ab_range(app, syst),
                     Some(9) => scan::toggle_priority(app, syst),
+                    Some(8) => super::side_ops::tone_find_start(app, syst),
                     Some(4) => scan::toggle_night(app, syst),
                     Some(6) => super::history::open(app),
                     Some(7) if launcher::is_available_at(app, SPECTRUM_SLOT) => {

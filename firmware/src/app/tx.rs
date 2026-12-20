@@ -3,7 +3,7 @@ use cortex_m::peripheral::SYST;
 use crate::device::radio::Power;
 
 use super::{
-    App, Mode, DUAL_STANDBY_HOLD_TICKS, TICKS_PER_SECOND,
+    App, Mode, DUAL_REPLY_HOLD_TICKS, TICKS_PER_SECOND,
     VOX_HOLD_AFTER_PTT_TICKS,
 };
 
@@ -105,7 +105,7 @@ pub(super) fn set_ptt(app: &mut App, syst: &mut SYST, pressed: bool) {
             }
             let external = matches!(app.mode, Mode::External(_));
             app.radio.end_tx(syst, !external);
-            app.dual_hold_ticks = DUAL_STANDBY_HOLD_TICKS;
+            app.dual_hold_ticks = DUAL_REPLY_HOLD_TICKS;
             app.vox_det_dly = VOX_HOLD_AFTER_PTT_TICKS;
             app.vox_work_dly = 0;
             app.vox_active = false;

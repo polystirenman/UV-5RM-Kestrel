@@ -1,10 +1,10 @@
 use super::modes;
 use cortex_m::peripheral::SYST;
 
-use crate::device::radio::{Modulation, Power};
+use crate::device::radio::{self, Modulation, Power, RawTone, SubAudio};
 
 use super::side;
-use super::{App, ChVfoMode, MAX_CHANNEL_NUM};
+use super::{settings, App, ChVfoMode, Mode, MAX_CHANNEL_NUM};
 
 pub(super) fn push_watching_config(app: &mut App) {
     let s = &app.sides[app.watching];
@@ -255,4 +255,79 @@ pub(super) fn refresh_channel_display(app: &mut App, num: u16) {
             app.sides[i].load_channel(num, &ch);
         }
     }
+}
+
+/// The sub-audio tone heard now (the scan filter must be on), matched to
+/// the standard tables: `Ok(SubAudio::None)` nothing, `Err(())` a tone
+/// that isn't a standard one. DCS is matched in normal polarity only.
+#[inline(never)]
+pub(super) fn heard_tone(app: &mut App, syst: &mut SYST) -> Result<SubAudio, ()> {
+    match app.radio.detect_subaudio_raw(syst) {
+        RawTone::None => Ok(SubAudio::None),
+        RawTone::Ctcss(raw) => {
+            let tenths = radio::ctcss_raw_to_tenths_hz(raw);
+            radio::find_standard_ctcss(tenths, &settings::CTCSS_TABLE)
+                .map(SubAudio::Ctcss)
+                .ok_or(())
+        }
+        RawTone::Dcs(raw) => radio::find_standard_dcs(raw, &settings::DCS_TABLE)
+            .map(|code| SubAudio::Dcs { code, inverted: false })
+            .ok_or(()),
+    }
+}
+
+/// About 4 s of ~10 ms ticks to catch a signal and read its tone.
+const TONE_FIND_TICKS: u16 = 400;
+
+/// `#` `8`: listen on the active side for the tone of a signal (CTCSS or
+/// DCS); when it reads the same twice it becomes that side's TX and RX
+/// tone (written to the channel, or the VFO).
+pub(super) fn tone_find_start(app: &mut App, syst: &mut SYST) {
+    sync_watching_to_master(app, syst);
+    app.radio.set_subaudio_scan_filter(syst, true);
+    app.tone_find = TONE_FIND_TICKS;
+    app.tone_seen = 0;
+    app.tone_state = 0;
+    app.toast(super::TOAST_TONE);
+}
+
+#[inline(never)]
+pub(super) fn poll_tone_find(app: &mut App, syst: &mut SYST) {
+    if app.tone_find == 0 {
+        return;
+    }
+    // A transmission, an app or a scan ends the search (their own radio
+    // set-up has replaced the scan filter by then).
+    if app.mode != Mode::Standby || app.transmitting {
+        app.tone_find = 0;
+        return;
+    }
+    app.tone_find -= 1;
+    let code = match heard_tone(app, syst) {
+        Ok(sub) => super::convert::subaudio_to_code(sub),
+        Err(()) => 0,
+    };
+    if code != 0 && code == app.tone_seen {
+        let sub = super::convert::subaudio_from_code(code);
+        let s = &mut app.sides[app.master];
+        s.cfg.subaudio_rx = sub;
+        s.cfg.subaudio_tx = sub;
+        if s.vfo_chan == ChVfoMode::Channel {
+            let num = s.channel_num;
+            let mut ch = app.storage.read_channel(num);
+            ch.rx_dcs_cts_num = code;
+            ch.tx_dcs_cts_num = code;
+            app.storage.write_channel_rmw(num, &ch);
+        }
+        app.tone_state = 1;
+        app.tone_find = 0;
+    } else if app.tone_find == 0 {
+        app.tone_state = 2;
+    } else {
+        app.tone_seen = code;
+        return;
+    }
+    // Saved (VFO) and the receiver set up as normal again, filter off.
+    commit_side_change(app, syst);
+    app.toast(super::TOAST_TONE);
 }

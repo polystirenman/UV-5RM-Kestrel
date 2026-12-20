@@ -5,7 +5,7 @@ use crate::ui::Out as _;
 use crate::ui::font::{MonoFont, FONT_5X8, FONT_6X10, FONT_9X18, FONT_FREQ};
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
+use embedded_graphics::primitives::Rectangle;
 
 const BG: Rgb565 = Rgb565::BLACK;
 const FG: Rgb565 = Rgb565::WHITE;
@@ -190,10 +190,7 @@ where
     if w <= 0 || h <= 0 {
         return;
     }
-    Rectangle::new(Point::new(x, y), Size::new(w as u32, h as u32))
-        .into_styled(PrimitiveStyle::with_fill(color))
-        .draw(lcd)
-        .ok();
+    lcd.fill_solid(&Rectangle::new(Point::new(x, y), Size::new(w as u32, h as u32)), color).ok();
 }
 
 fn text<D>(
@@ -504,17 +501,18 @@ where
 }
 
 /// Toast labels by `app::TOAST_*` kind.
-const TOAST_LABEL: [&str; 21] = [
+const TOAST_LABEL: [&str; 23] = [
     "", "No channels", "Squelch ", "Keys ", "Power ", "", "Monitor ", "Reverse ",
     "Mode ", "Step ", "Batt save ", "VOX ", "Backlight ", "Dual watch ", "Range ",
-    "TX timeout ", "TX lock ", "TX timeout ", "Battery low ", "", "Theme ",
+    "TX timeout ", "TX lock ", "TX timeout ", "Battery low ", "", "Theme ", "Tone ",
+    "Scan list ",
 ];
 
 /// The `#` shortcut map (a shortcut page, as a popup): the digit
 /// in blue, what it does in white.
-const KEYS: [(&str, &str); 9] = [
+const KEYS: [(&str, &str); 10] = [
     ("1", "Swap"), ("2", "Copy"), ("3", "Rev"), ("4", "Theme"), ("5", "Range"),
-    ("6", "Hist"), ("7", "Spectrum"), ("9", "Prio"), ("0", "Monitor"),
+    ("6", "Hist"), ("7", "Spec"), ("8", "Tone"), ("9", "Prio"), ("0", "Mon"),
 ];
 
 #[inline(never)]
@@ -548,7 +546,7 @@ where
     if kind == app::TOAST_KEYS as usize {
         return draw_keys(lcd);
     }
-    let kind = kind.min(20);
+    let kind = kind.min(22);
     let mut range: TextBuf<16> = TextBuf::new();
     let value = toast_value(app, kind as u8, (code & 0xFF) as usize, &mut range);
     // Popup: a blue-edged dark box, setting dim, value white.
@@ -598,6 +596,16 @@ fn toast_value<'a>(
         app::TOAST_TIMEOUT => "release PTT",
         app::TOAST_BATT => "no TX",
         app::TOAST_THEME => ["Normal", "Red", "Blue", "Green", "Amber", "Mono"][v.min(5)],
+        // Tone search: listening, then the tone it set, or none heard.
+        app::TOAST_TONE => match v {
+            0 => "searching",
+            1 => {
+                let m = app.master_index();
+                tone_text(range, app.side_subaudio_tx(m), app.side_subaudio_rx(m));
+                range.as_str()
+            }
+            _ => "not found",
+        },
         app::TOAST_RANGE => {
             let (lo, hi) = app.range_hz();
             for (i, hz) in [lo, hi].into_iter().enumerate() {

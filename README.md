@@ -53,8 +53,12 @@ This firmware fits only one hardware version. Radios that look the same can have
 
 - **`#` then a digit:** 1 swap A and B · 2 copy the active side to the other · 3 reverse ·
   4 next colour theme · 5 scan range = A to B · 6 frequency history · 7 Spectrum on that range ·
-  9 priority channel · 0 monitor.
-- **Scan:** hold **#**. **Band** picks a set of channels or a custom range to use and scan.
+  8 tone search · 9 priority channel · 0 monitor.
+- **Tone search:** `#` `8` while a repeater talks finds its CTCSS tone or DCS code and sets it on
+  the channel.
+- **Scan:** hold **#**. **Band** picks a set of channels or a custom range to use and scan. Side 1
+  skips a channel for this scan, Side 2 takes it out of the scan list. Dual watch waits on a side
+  after its signal ends, so you hear the reply.
 - **Six colour themes**, a UTC clock with your time zone in the status bar, a TX time-out bar,
   per-channel TX lock, a low-battery TX guard and power saving while idle.
 - **Other keys:** VM switches VFO / channel, A/B switches side, **\*** dials DTMF, hold **\*** locks the

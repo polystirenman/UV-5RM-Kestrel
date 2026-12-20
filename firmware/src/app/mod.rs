@@ -71,6 +71,9 @@ const VFO_INPUT_DIGITS: usize = 6;
 const CHANNEL_INPUT_DIGITS: usize = 3;
 
 const DUAL_STANDBY_HOLD_TICKS: u16 = 10;
+/// Dual watch stays on a side this long (ticks of ~10 ms: 2-2.5 s) after
+/// its audio, or a transmission on it, ends, so the reply isn't missed.
+const DUAL_REPLY_HOLD_TICKS: u16 = 200;
 const TICKS_PER_SECOND: u16 = 100;
 
 /// One-line notices on the standby screen (toasts): what just
@@ -104,6 +107,10 @@ pub const TOAST_BATT: u8 = 18;
 pub const TOAST_KEYS: u8 = 19;
 /// `#`4 picked a theme.
 pub const TOAST_THEME: u8 = 20;
+/// `#` `8` tone search: value 0 listening, 1 found (the side's tone), 2 none.
+pub const TOAST_TONE: u8 = 21;
+/// Side 2 in a scan took the channel out of the scan list ("Off").
+pub const TOAST_SCAN: u8 = 22;
 /// The settings tiles shown where side B is while dual watch is off.
 pub const PANEL: [u8; 6] = [TOAST_MODE, TOAST_BW, TOAST_POWER, TOAST_STEP, TOAST_SQL, TOAST_TXLOCK];
 
@@ -227,6 +234,11 @@ pub struct App<'a> {
     /// The toast showing (`TOAST_*`) and its remaining 10 ms ticks.
     toast_kind: u8,
     toast_ticks: u16,
+    /// Tone search (`#` `8`): ticks left, the tone code read last time (it
+    /// has to read the same twice) and how it ended (see TOAST_TONE).
+    pub(super) tone_find: u16,
+    tone_seen: u16,
+    tone_state: u8,
     /// Runtime "current call target" override:
     /// sticky across PTTs, set by a 3-digit manual DTMF dial, cleared
     /// whenever the active channel changes. Falls back to the side's own
@@ -423,6 +435,9 @@ impl<'a> App<'a> {
             rtone_sounding: false,
             rtone_self_keyed: false,
             toast_kind: 0,
+            tone_find: 0,
+            tone_seen: 0,
+            tone_state: 0,
             toast_ticks: 0,
             ani_target_override: None,
             dtmf_dial: None,
@@ -543,7 +558,10 @@ impl<'a> App<'a> {
         } else {
             self.signal_held = false;
         }
-        if !self.dual_standby || self.mode != Mode::Standby || self.transmitting
+        if !self.dual_standby
+            || self.mode != Mode::Standby
+            || self.transmitting
+            || self.tone_find != 0
         {
             return;
         }
@@ -559,7 +577,13 @@ impl<'a> App<'a> {
             return;
         }
         if signal_present {
-            self.dual_hold_ticks = DUAL_STANDBY_HOLD_TICKS;
+            // Audio heard: the reply hold. A carrier alone (tone not
+            // matched) holds only while it lasts.
+            self.dual_hold_ticks = if self.radio.audio_is_open() {
+                DUAL_REPLY_HOLD_TICKS
+            } else {
+                self.dual_hold_ticks.max(DUAL_STANDBY_HOLD_TICKS)
+            };
             return;
         }
         if self.dual_hold_ticks > 0 {
@@ -744,7 +768,8 @@ impl<'a> App<'a> {
 
     // auto-lock
     fn reset_key_idle(&mut self) {
-        self.key_idle_ticks = self.settings.key_auto_lock as u16 * 50;
+        // 5 s per step in ticks of ~10 ms (was * 50: under a second).
+        self.key_idle_ticks = self.settings.key_auto_lock as u16 * 500;
     }
 
     pub fn poll_auto_lock(&mut self, syst: &mut SYST, rx_active: bool) {
@@ -984,6 +1009,7 @@ impl<'a> App<'a> {
             TOAST_TOT => self.settings.tot_level,
             TOAST_TXLOCK => self.sides[m].rx_only as u8,
             TOAST_THEME => crate::drivers::st7735::night(),
+            TOAST_TONE => self.tone_state,
             _ => 0,
         }
     }
@@ -1187,6 +1213,7 @@ impl<'a> App<'a> {
     }
 
     pub fn poll_scan(&mut self, syst: &mut SYST) {
+        side_ops::poll_tone_find(self, syst);
         scan::poll(self, syst);
     }
     pub fn scan_direction_up(&self) -> bool {

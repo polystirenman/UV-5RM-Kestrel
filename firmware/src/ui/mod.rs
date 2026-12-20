@@ -15,7 +15,7 @@ use crate::device::display::Display;
 use cortex_m::peripheral::SYST;
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
+use embedded_graphics::primitives::Rectangle;
 
 pub(crate) const SCREEN_W: i32 = crate::drivers::st7735::WIDTH as i32;
 pub(crate) const SCREEN_H: i32 = crate::drivers::st7735::HEIGHT as i32;
@@ -24,10 +24,7 @@ pub(crate) fn clear_strip<D>(lcd: &mut D, y: i32, h: i32)
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    Rectangle::new(Point::new(0, y), Size::new(SCREEN_W as u32, h as u32))
-        .into_styled(PrimitiveStyle::with_fill(Rgb565::BLACK))
-        .draw(lcd)
-        .ok();
+    lcd.fill_solid(&Rectangle::new(Point::new(0, y), Size::new(SCREEN_W as u32, h as u32)), Rgb565::BLACK).ok();
 }
 
 /// Text for the screen, or nothing if it isn't ASCII, which is all the fonts draw.

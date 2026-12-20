@@ -172,19 +172,21 @@ impl<'a> DrawTarget for St7735<'a> {
     where
         I: IntoIterator<Item = Self::Color>,
     {
-        let area = area.intersection(&self.bounding_box());
-        if area.size.width == 0 || area.size.height == 0 {
+        // Clipped to the screen by hand: embedded-graphics' intersection
+        // costs about 250 bytes of flash.
+        let (x, y) = (area.top_left.x, area.top_left.y);
+        let x0 = x.max(0);
+        let y0 = y.max(0);
+        let x1 = (x + area.size.width as i32).min(WIDTH as i32);
+        let y1 = (y + area.size.height as i32).min(HEIGHT as i32);
+        if x1 <= x0 || y1 <= y0 {
             return Ok(());
         }
-        let x0 = area.top_left.x as u16;
-        let y0 = area.top_left.y as u16;
-        let x1 = x0 + area.size.width as u16 - 1;
-        let y1 = y0 + area.size.height as u16 - 1;
-        self.set_window(x0, y0, x1, y1);
+        self.set_window(x0 as u16, y0 as u16, x1 as u16 - 1, y1 as u16 - 1);
         self.write_command(0x2C); // RAMWR
         board::set_lcd_dc(self.gpiob, true);
         board::set_lcd_cs(self.gpiob, false);
-        let n = area.size.width as usize * area.size.height as usize;
+        let n = ((x1 - x0) * (y1 - y0)) as usize;
         for color in colors.into_iter().take(n) {
             self.stream_pixel(color);
         }
@@ -197,9 +199,8 @@ impl<'a> DrawTarget for St7735<'a> {
     where
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
-        let bb = self.bounding_box();
         for Pixel(coord, color) in pixels {
-            if !bb.contains(coord) {
+            if !(0..WIDTH as i32).contains(&coord.x) || !(0..HEIGHT as i32).contains(&coord.y) {
                 continue;
             }
             let x = coord.x as u16;
