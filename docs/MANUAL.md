@@ -1,7 +1,8 @@
 # Kestrel user manual
 
 For Kestrel v1.1.3 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
-the main screen, the keys, scanning, every setting and all sixteen apps. Installing the firmware is
+the main screen, the keys, scanning, every setting and all sixteen apps. To install the
+firmware, use the [web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/) in your browser, or the Python tools
 in [INSTALL.md](INSTALL.md).
 
 Every screenshot is the real firmware drawing its screen in an emulator with made-up demo
@@ -1029,8 +1030,12 @@ The time per column and audio setting are kept.
 
 ## 14. Working with a computer
 
-The radio talks to a computer through a Baofeng programming cable, with the Python tools in
-`tools/`. Each needs the radio on at its main screen.
+The radio talks to a computer through a Baofeng programming cable. The
+**[web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/)** does most of these jobs in Chrome or Edge: backup,
+firmware, apps, channels (also from a CSV), tuning step and brightness.
+
+The Python tools in `tools/` do them from the command line. Each needs the radio on at its main screen, except
+for flashing.
 
 | Job | How |
 |---|---|

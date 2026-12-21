@@ -7,11 +7,23 @@ messages, a fox-hunt meter, a two-radio range check and more.
 It is built on [UV-5RM-Radio-Mod](https://github.com/jakegarrett13-afk/UV-5RM-Radio-Mod) by
 jakegarrett13-afk. See [Credits](#credits).
 
-**[User manual](docs/MANUAL.md):** every key, screen, setting and app, with screenshots.
+## [▶ Open the web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/)
+
+**Install Kestrel from your browser**, with no Python and no command line. The page takes you through
+checking, backing up and flashing the radio and installing the apps, and it can edit channels. You need Chrome
+or Edge on a computer, and a Baofeng programming cable.
 
 > **Flashing can't be undone.** No copy of the factory firmware is known for this hardware, so
 > there's no way back to stock, and CHIRP stops working with the radio. A bad flash could brick it.
 > It has been tested on one radio. Use it at your own risk.
+
+<a href="https://polystirenman.github.io/UV-5RM-Kestrel/web/"><img src="docs/screenshots/web-flasher.png" width="700" alt="The web flasher's first step: checking that Kestrel fits your radio"></a>
+
+The page is new and has so far only been tested with a simulated radio, so please
+[report anything odd](https://github.com/polystirenman/UV-5RM-Kestrel/issues). The
+[Python tools](docs/INSTALL.md) do the same jobs from the command line.
+
+**[User manual](docs/MANUAL.md):** every key, screen, setting and app, with screenshots.
 
 <table>
 <tr>
@@ -21,7 +33,7 @@ jakegarrett13-afk. See [Credits](#credits).
 </tr>
 </table>
 
-The screenshots are the release firmware and apps running in an emulator with made-up demo data
+The radio screenshots are the release firmware and apps running in an emulator with made-up demo data
 ([tools/screenshots.py](tools/screenshots.py)), so they show exactly what the radio draws.
 
 ## Check your radio first
@@ -138,8 +150,11 @@ command). Then **MENU**, **1** always opens it, as the manual describes.
 
 ## Install
 
-You need Python 3 with pyserial (`pip install pyserial`), a Baofeng programming cable and a charged
-battery. In short:
+**In your browser:** open the **[web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/)** in Chrome or
+Edge on a computer and follow its steps.
+
+**From the command line:** you need Python 3 with pyserial (`pip install pyserial`), a Baofeng programming
+cable and a charged battery. In short:
 
 1. Back up the radio.
 2. Flash `release/firmware.BF` in flash mode: hold **both side buttons** while turning it on.

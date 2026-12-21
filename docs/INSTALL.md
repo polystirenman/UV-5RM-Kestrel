@@ -4,6 +4,15 @@
 > it. Only flash a radio whose ID screen (turn it on while holding **8**) says `5RHNRF B` and
 > `V0.07`, or `5RHNRFB-YP07`: see the [README](../README.md#check-your-radio-first).
 
+## The easy way: your browser
+
+**[Open the web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/)** in Chrome or Edge on a computer. It takes
+you through the check, the backup, the firmware and the apps, and it can edit channels. It needs only a
+Baofeng programming cable and a charged battery. The page is new and has so far only been tested with a
+simulated radio.
+
+The rest of this guide does the same with the Python tools.
+
 ## What you need
 
 - This repository, from the [latest release](https://github.com/polystirenman/UV-5RM-Kestrel/releases/latest):
@@ -62,7 +71,7 @@ You want `BOOTLOADER ANSWERED`.
 ## 3. Flash the firmware
 
 ```
-python3 tools/flash_bf.py release/firmware.BF PORT 63e109381fc7b68b
+python3 tools/flash_bf.py release/firmware.BF PORT fca8dae24b697842
 ```
 
 The last argument is the start of the file's SHA-256 (see `release/SHA256SUMS`); the tool refuses a
