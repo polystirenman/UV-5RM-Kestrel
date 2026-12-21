@@ -86,6 +86,7 @@ section.page.active { display: block; }
 .note { border-radius: 6px; padding: 12px 16px; margin: 14px 0 0; background: var(--blue-wash); }
 .note.ok { background: var(--green-wash); } .note.warn { background: var(--amber-wash); } .note.bad { background: var(--red-wash); }
 .note p:first-child { margin-top: 0; } .note p:last-child { margin-bottom: 0; }
+ul.long { max-height: 220px; overflow-y: auto; }
 .note:empty { display: none; }
 .verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
 .verdict > div { border-radius: 6px; padding: 14px 16px; }
@@ -272,8 +273,9 @@ summary { cursor: pointer; font-weight: 600; }
   <div class="block">
     <h3>Write channels to the radio</h3>
     <p>Pick a CHIRP <code>.csv</code>, or a backup <code>.zip</code> or <code>radio_channels.bin</code>. The file replaces the whole channel list.
+      Columns can be in any order. To lock a channel's transmitter, write <code>TX lock</code> in its Comment.
       The old list is kept in this browser until the next write, so you can put it back.</p>
-    <div class="row"><input type="file" id="chFile" accept=".csv,.bin,.zip" aria-label="Channel file"></div>
+    <div class="row"><input type="file" id="chFile" accept=".csv,.txt,.tsv,.bin,.zip" aria-label="Channel file"></div>
     <div class="note" id="chNote"></div>
     <div id="chPreview" class="hidden">
       <div class="table tall"><table id="chTable"><thead><tr><th>#</th><th>Name</th><th>Receive MHz</th><th>Transmit MHz</th><th>Tone out / in</th><th>Mode</th><th>Power</th><th>Scan</th></tr></thead><tbody></tbody></table></div>
@@ -708,14 +710,24 @@ async function readStock(ctx) {
   if (!ok) throw new NoAnswer("The radio didn't answer as stock firmware.", MAIN_SCREEN_HELP + "<p>If it already runs Kestrel, choose <b>Kestrel</b> on the Back up page.</p>");
   for (const [magic, n] of STOCK.MAGICS) { await link.write(magic); log(`stock radio: ${printable(await link.take(n, 700))}`); }
   // These replies carry no checksum, so every block is read twice and has to match.
+  // The first 4 bytes should repeat the request. That's only insisted on once this radio has been seen doing it.
+  let echoes = false;
   const block = async addr => {
-    for (let i = 0; i < 3; i++) { link.clear(); await link.write(Uint8Array.of(0x52, addr >> 8, addr & 0xFF, STOCK.BLOCK)); const d = await link.take(STOCK.BLOCK + 4, 700); if (d.length === STOCK.BLOCK + 4) return d.subarray(4); }
+    const req = Uint8Array.of(0x52, addr >> 8, addr & 0xFF, STOCK.BLOCK);
+    for (let i = 0; i < 8; i++) {
+      link.clear(); await link.write(req); const d = await link.take(STOCK.BLOCK + 4, 700);
+      if (d.length === STOCK.BLOCK + 4) { const same = sameBytes(d.subarray(0, 4), req); if (same) echoes = true; if (same || !echoes) return d.subarray(4); }
+      log(`block 0x${addr.toString(16)}: bad reply, asking again`); await sleep(150); // let a stray reply finish
+    }
     throw new NoReply("The radio stopped answering.", "<p>Turn the radio off and on, check the cable, then try again.</p>");
   };
   const total = STOCK.RANGES.reduce((a, [, s]) => a + s, 0), parts = []; let done = 0;
   for (const [start, size] of STOCK.RANGES) for (let addr = start; addr < start + size; addr += STOCK.BLOCK) {
-    let a = await block(addr), b = await block(addr);
-    for (let i = 0; !sameBytes(a, b); i++) { if (i === 4) throw new RadioError("The radio's memory reads differently each time.", "<p>The cable connection is unreliable. Push it all the way in and try again.</p>"); log(`block 0x${addr.toString(16)} differs, reading again`); a = b; b = await block(addr); }
+    const reads = [await block(addr)]; let b;
+    while (!b) {
+      if (reads.length === 8) throw new RadioError("The radio's memory reads differently each time.", "<p>The cable connection is unreliable. Push it all the way in and try again.</p>");
+      const d = await block(addr); if (reads.some(x => sameBytes(x, d))) b = d; else { reads.push(d); log(`block 0x${addr.toString(16)} differs, reading again`); }
+    }
     parts.push(stockCrypt(b)); done += STOCK.BLOCK; ctx.progress(done / total);
   }
   const img = concat(parts);
@@ -744,64 +756,165 @@ function toneDecode(v) {
 const toneText = t => !t ? "—" : t.kind === "ctcss" ? t.hz.toFixed(1) : `D${t.code}${t.pol}`;
 const dcsPad = c => String(parseInt(c, 10)).padStart(3, "0");
 
+// Reading channel CSVs. Columns are found by name, in any order, and names other programs use are understood too.
+// The rule for anything unclear: a channel whose transmit side isn't certain is loaded as receive only, with a note.
+const COLUMNS = {
+  Location: ["location", "channel", "channelnumber", "channelno", "ch", "number", "no", "memory", "mem", "slot"],
+  Name: ["name", "channelname", "label", "alias", "callsign", "call"],
+  Frequency: ["frequency", "freq", "rxfrequency", "rxfreq", "receivefrequency", "receivefreq", "receive", "rx", "output", "outputfrequency", "outputfreq", "frequencymhz", "rxmhz", "receivemhz", "rxfrequencymhz"],
+  TxFreq: ["txfrequency", "txfreq", "transmitfrequency", "transmitfreq", "transmit", "tx", "input", "inputfrequency", "inputfreq", "txmhz", "transmitmhz", "txfrequencymhz"],
+  Duplex: ["duplex", "offsetdirection", "direction", "shift", "shiftdirection", "dup"], Offset: ["offset", "offsetfrequency", "offsetfreq", "shiftfrequency", "offsetmhz"],
+  Tone: ["tone", "tonemode", "ctcss"], rToneFreq: ["rtonefreq"], cToneFreq: ["ctonefreq"], DtcsCode: ["dtcscode", "dcscode", "dcs"], DtcsPolarity: ["dtcspolarity"], RxDtcsCode: ["rxdtcscode"], CrossMode: ["crossmode"],
+  TxTone: ["txtone", "encode", "toneencode", "ctcssencode", "txctcss", "txctcssdcs", "ctcssdcsencode", "uplinktone", "toneout"],
+  RxTone: ["rxtone", "decode", "tonedecode", "ctcssdecode", "rxctcss", "rxctcssdcs", "ctcssdcsdecode", "downlinktone", "tonein"],
+  Mode: ["mode", "operatingmode", "modulation"], Bandwidth: ["bandwidth", "bw", "channelwidth", "wn", "widenarrow"], Skip: ["skip", "scanskip"], Scan: ["scan", "scanadd", "scanlist"],
+  Power: ["power", "txpower", "powerlevel"], Comment: ["comment", "comments", "note", "notes"],
+  TxLock: ["txlock", "lock", "locked", "txlocked", "transmitlock", "rxonly", "receiveonly", "txinhibit", "txdisable", "txdisabled", "txoff", "notx", "txforbid", "txprohibit"],
+  TxAllowed: ["txallowed", "txallow", "txenable", "txenabled", "txpermit", "txon", "transmitallowed", "transmitenabled", "cantransmit"],
+};
+const UNUSED_CHIRP = ["tstep", "urcall", "rpt1call", "rpt2call", "dvcode"];
+const isYes = s => /^(y|yes|on|true|1|x|locked|lock|enabled?|✓)$/i.test(s), isNo = s => /^(n|no|off|false|0|unlocked|disabled?|-)$/i.test(s);
+function decodeText(u8) {
+  if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder("utf-16le").decode(u8);
+  if (u8[0] === 0x50 && u8[1] === 0x4B) throw new Error("this is a spreadsheet. Save it as CSV first");
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(u8); } catch (e) { return new TextDecoder("windows-1252").decode(u8); }
+}
+// Accepts 145.5, 145,5 and "145.500 MHz"; NaN for anything else.
+function num(s) {
+  const t = String(s === undefined ? "" : s).trim().replace(/\s*(mhz|khz|hz)$/i, "").replace(/\s/g, "");
+  return /^[+-]?\d*[.,]?\d+$|^[+-]?\d+[.,]$/.test(t) ? parseFloat(t.replace(",", ".")) : NaN;
+}
+// MHz, or kHz or Hz when the number can only be that. The three ranges don't overlap for this radio.
+function hertz(s) { const v = num(s); return Math.round(v >= 16e6 ? v : v >= 16000 ? v * 1e3 : v * 1e6); }
+const inRange = hz => hz >= 16e6 && hz <= 560e6 || hz >= 740e6 && hz < 1000e6;
+
 function parseCsv(text) {
+  text = text.replace(/^\uFEFF/, "").replace(/^sep=.\r?\n/i, "");
+  const first = text.split(/\r?\n/).find(l => l.trim()) || "", count = d => first.split(d).length;
+  const sep = [",", ";", "\t"].reduce((a, d) => count(d) > count(a) ? d : a);
   const rows = []; let row = [], cell = "", q = false;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
     else if (ch === '"') q = true;
-    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === sep) { row.push(cell); cell = ""; }
     else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
     else cell += ch;
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
-  const nonEmpty = rows.filter(r => r.some(c => c.trim()));
-  if (!nonEmpty.length) throw new Error("empty file");
-  const head = nonEmpty[0].map(h => h.trim());
-  for (const need of ["Location", "Frequency"]) if (!head.includes(need)) throw new Error(`no "${need}" column: export the CSV from CHIRP (File → Export)`);
-  return nonEmpty.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+  const lines = rows.filter(r => r.some(c => c.trim()));
+  if (!lines.length) throw new Error("the file is empty");
+  const heads = lines[0].map(h => h.trim()), plain = heads.map(h => h === "#" ? "number" : h.toLowerCase().replace(/[^a-z0-9]/g, "")), at = {};
+  for (const [key, names] of Object.entries(COLUMNS)) for (const n of names) { const i = plain.indexOf(n); if (i >= 0 && !Object.values(at).includes(i)) { at[key] = i; break; } }
+  if (at.Frequency === undefined) throw new Error("the first line has no frequency column. It has to name the columns, as in a CHIRP export");
+  const out = lines.slice(1).map(r => Object.fromEntries(Object.entries(at).map(([k, i]) => [k, (r[i] || "").trim()])));
+  out.unused = heads.filter((h, i) => h && !Object.values(at).includes(i) && !UNUSED_CHIRP.includes(plain[i]));
+  out.has = k => at[k] !== undefined;
+  return out;
 }
 
-// One CSV row -> {loc, rec, ch} or {skip}. Notes collects anything changed on the way.
+// "88.5", "88,5 Hz", "D023N", "023" with a DCS mark: one tone. null: none. undefined: not understood.
+function oneTone(s) {
+  const t = (s || "").trim();
+  if (!t || /^(none|off|no|csq|0|0[.,]0|-+)$/i.test(t)) return null;
+  const d = /^D(?:CS|TCS)?[\s-]*(\d{1,3})\s*([NRI])?$/i.exec(t);
+  if (d) { const code = dcsPad(d[1]); return DCS.includes(code) ? { kind: "dcs", code, pol: /[RI]/i.test(d[2] || "") ? "R" : "N" } : undefined; }
+  const hz = num(t); return hz >= 60 && hz <= 260 ? { kind: "ctcss", hz } : undefined;
+}
+function rowTones(x, say) {
+  const need = (v, what) => { const t = oneTone(v); if (!t) say(`${what} is missing or not usable, none set`); return t || null; };
+  const pol = /^[NR]{2}$/i.test(x.DtcsPolarity || "") ? x.DtcsPolarity.toUpperCase() : "NN";
+  const dcs = (code, p, what) => need(`D${code || "?"}${p}`, what);
+  const mode = (x.Tone || "").trim(), m = mode.toLowerCase();
+  if (x.TxTone !== undefined || x.RxTone !== undefined) {
+    const get = (v, what) => { const t = oneTone(v); if (t === undefined) say(`${what} "${v}" isn't one the radio has, none set`); return t || null; };
+    return [get(x.TxTone, "transmit tone"), get(x.RxTone, "receive tone")];
+  }
+  if (!m || /^(none|off|no|-)$/.test(m)) return [null, null];
+  if (m === "tone") return [need(x.rToneFreq, "transmit tone"), null];
+  if (m === "tsql") { const t = need(x.cToneFreq, "tone"); return [t, t]; }
+  if (m === "dtcs" || m === "dcs") return [dcs(x.DtcsCode, pol[0], "DCS code"), dcs(x.DtcsCode, pol[1], "DCS code")];
+  if (m === "cross") {
+    const [t, r] = (x.CrossMode || "").split("->");
+    if (r === undefined) { say("cross tone mode without its two sides, no tone set"); return [null, null]; }
+    return [t === "Tone" ? need(x.rToneFreq, "transmit tone") : t === "DTCS" ? dcs(x.DtcsCode, pol[0], "DCS code") : null,
+      r === "Tone" ? need(x.cToneFreq, "receive tone") : r === "DTCS" ? dcs(x.RxDtcsCode || x.DtcsCode, pol[1], "receive DCS code") : null];
+  }
+  const t = oneTone(mode); // a repeater list: the tone itself
+  if (t) return [t, null];
+  say(`tone "${mode}" isn't supported, no tone set`); return [null, null];
+}
+// Transmit frequency in Hz, or null for receive only.
+function rowTx(x, hz, say) {
+  const no = why => { say(`${why}: receive only`); return null; };
+  const dup = x.Duplex === undefined ? undefined : x.Duplex.toLowerCase().replace(/^dup(?=[+-])/, "");
+  const off = hz2 => { const v = num(hz2); return Math.round(Math.abs(v) >= 1e5 ? v : Math.abs(v) >= 100 ? v * 1e3 : v * 1e6); }; // 0.6, 600 (kHz) or 600000 (Hz)
+  let tx, listed;
+  if (x.TxFreq !== undefined) { if (/^(off|none|rx|rx ?only|no)$/i.test(x.TxFreq)) return null; if (x.TxFreq) { listed = hertz(x.TxFreq); if (!inRange(listed)) return no(`transmit frequency "${x.TxFreq}" isn't usable`); } }
+  if (dup === undefined || (dup === "" && listed !== undefined)) {
+    if (listed !== undefined) return listed;
+    if (x.TxFreq !== undefined) return no("no transmit frequency");
+    if (/^[+-]/.test(x.Offset || "") && off(x.Offset)) tx = hz + off(x.Offset); // a signed offset says it all
+    else return no("the file doesn't say where to transmit");
+  } else if (/^(|0|s|none|simplex|no)$/.test(dup)) tx = hz;
+  else if (/^(off|rx|rx ?only|receive ?only)$/.test(dup)) return null;
+  else if (dup === "split") { tx = hertz(x.Offset); }
+  else if (/^(\+|plus|pos|positive|up)$/.test(dup) || /^(-|−|minus|neg|negative|down)$/.test(dup)) {
+    const o = Math.abs(off(x.Offset)), sign = /^(\+|p|up)/.test(dup) ? 1 : -1, v = Math.abs(num(x.Offset)); if (!o) return no("the repeater offset is missing");
+    if (v >= 100 && v < 1e5) { if (inRange(hz + sign * v * 1e6)) return no(`offset "${x.Offset}" could be MHz or kHz`); say(`offset "${x.Offset}" read as kHz`); }
+    tx = hz + sign * o;
+  } else return no(`duplex "${x.Duplex}" isn't understood`);
+  if (!inRange(tx)) return no("the transmit frequency isn't usable");
+  if (listed !== undefined && listed !== tx) return no("its two transmit columns disagree");
+  return tx;
+}
+function rowPower(x, say) {
+  const p = (x.Power || "").trim(); if (!p) return 1;
+  if (/^(h|hi|high|max|turbo)$/i.test(p)) return 0; if (/^(m|med|mid|medium|middle)$/i.test(p)) return 2; if (/^(l|lo|low|min)$/i.test(p)) return 1;
+  const m = /^([\d.,]+)\s*(m?)w?$/i.exec(p), w = m ? num(m[1]) / (m[2] ? 1000 : 1) : NaN;
+  if (!(w >= 0)) { say(`power "${p}" isn't understood, set to low`); return 1; }
+  return w >= 5 ? 0 : w >= 2 ? 2 : 1;
+}
+
+// One row -> {loc, rec} or {skip}. notes collects everything that was changed or left out.
 function csvRowToRecord(x, notes) {
-  const loc = parseInt(x.Location, 10), name = x.Name || "";
-  const label = `${x.Location} ${name}`.trim();
-  if (!(loc >= 1 && loc <= 1000)) return { skip: `${label}: location ${x.Location} isn't a channel (1–1000)` };
-  const hz = Math.round(parseFloat(x.Frequency) * 1e6);
-  if (!(hz >= 16e6 && hz <= 560e6 || hz >= 740e6 && hz < 1000e6)) return { skip: `${label}: ${x.Frequency} MHz is outside the radio's range` };
-  const off = Math.round(parseFloat(x.Offset || "0") * 1e6), dup = x.Duplex || "";
-  const tx = dup === "off" ? null : dup === "+" ? hz + off : dup === "-" ? hz - off : dup === "split" ? off : hz;
-  const ctcss = f => ({ kind: "ctcss", hz: parseFloat(f) });
-  const pol = (x.DtcsPolarity || "NN").toUpperCase();
-  const dcs = (code, p) => ({ kind: "dcs", code: dcsPad(code), pol: p });
-  let txT = null, rxT = null;
-  const mode = x.Tone || "";
-  if (mode === "Tone") txT = ctcss(x.rToneFreq);
-  else if (mode === "TSQL") txT = rxT = ctcss(x.cToneFreq);
-  else if (mode === "DTCS") { txT = dcs(x.DtcsCode, pol[0]); rxT = dcs(x.DtcsCode, pol[1]); }
-  else if (mode === "Cross") {
-    const [t, r] = (x.CrossMode || "Tone->Tone").split("->");
-    txT = t === "Tone" ? ctcss(x.rToneFreq) : t === "DTCS" ? dcs(x.DtcsCode, pol[0]) : null;
-    rxT = r === "Tone" ? ctcss(x.cToneFreq) : r === "DTCS" ? dcs(x.RxDtcsCode || x.DtcsCode, pol[1]) : null;
-  } else if (mode) notes.push(`${label}: tone mode ${mode} isn't supported, no tone set`);
-  let rxc, txc;
-  try { rxc = toneCode(rxT); txc = toneCode(txT); } catch (e) { notes.push(`${label}: ${e.message}, no tone set`); rxc = txc = 0; }
-  const pw = (x.Power || "").trim();
-  const power = ["5.0W", "8.0W", "10W", "10.0W", "High"].includes(pw) ? 0 : ["2.0W", "4.0W", "Med", "Mid"].includes(pw) ? 2 : 1;
-  const m = x.Mode || "FM";
-  const flags = (m === "NFM" || m === "NAM" ? 0x40 : 0) | (x.Skip === "S" ? 0 : 0x04);
-  let mbyte = { FM: 1, NFM: 1, AM: 2, NAM: 2, USB: 3 }[m];
-  if (mbyte === undefined) { notes.push(`${label}: mode ${m} isn't supported, follows the band`); mbyte = 0xFF; }
-  const nameBytes = Array.from(name).map(c => c.charCodeAt(0) < 128 ? c.charCodeAt(0) : 63).slice(0, 12);
-  if (name.length > 12) notes.push(`${label}: name cut to 12 characters`);
+  const loc = parseInt(x.Location, 10), label = `${x.Location} ${x.Name || ""}`.trim(), say = t => { const s = `${label}: ${t}`; if (!notes.includes(s)) notes.push(s); };
+  if (!(loc >= 1 && loc <= 1000)) return { skip: `${label}: location ${x.Location} isn't a channel (1 to 1000)` };
+  const hz = hertz(x.Frequency);
+  if (!inRange(hz)) return { skip: `${label}: ${x.Frequency ? `the radio can't tune ${x.Frequency}` : "no frequency"}` };
+  let tx = rowTx(x, hz, say), lock = /\btx[ _-]?lock(ed)?\b/i.test(x.Comment || "");
+  if (x.TxLock) { if (isYes(x.TxLock)) lock = true; else if (!isNo(x.TxLock)) { lock = true; say(`TX lock "${x.TxLock}" isn't understood, locked`); } }
+  if (x.TxAllowed !== undefined && !isYes(x.TxAllowed)) { lock = true; if (!isNo(x.TxAllowed)) say("doesn't say if transmitting is allowed, locked"); }
+  const [txT, rxT] = rowTones(x, say), txc = toneCode(txT), rxc = toneCode(rxT);
+  const raw = (x.Mode || "").trim(), m = raw.toUpperCase().replace(/^(NBFM|FMN|FM-?N|N|NARROW)$/, "NFM").replace(/^(W|WIDE)$/, "FM"), narrow = /^(NFM|NAM)$/.test(m) || /^(n|nar|narrow)$/i.test(x.Bandwidth || "") || num((x.Bandwidth || "").replace(/k$/i, "")) <= 12.5;
+  let mode = { "": 1, FM: 1, NFM: 1, AM: 2, NAM: 2, USB: 3, AUTO: 0xFF }[m];
+  if (mode === undefined) { say(`the radio has no ${raw} mode: receive only`); mode = 0xFF; tx = null; }
+  const noScan = /^(s|skip)$/i.test(x.Skip || "") || isYes(x.Skip || "") || (!!x.Scan && isNo(x.Scan));
+  const name = Array.from((x.Name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")).map(c => c >= " " && c <= "~" ? c : "?").join("");
+  if (name.length > 12) say("name cut to 12 characters");
   const rec = new Uint8Array(CH_RECORD).fill(0xFF);
-  rec.set(bcdEncode(hz), 0);
-  if (tx !== null) rec.set(bcdEncode(tx), 4);
+  rec.set(bcdEncode(hz), 0); if (tx !== null) rec.set(bcdEncode(tx), 4);
   rec[8] = rxc & 0xFF; rec[9] = rxc >> 8; rec[10] = txc & 0xFF; rec[11] = txc >> 8;
-  rec[12] = 0; rec[13] = 0; rec[14] = power; rec[15] = flags; rec[19] = mbyte;
-  rec.set(nameBytes, 20);
+  rec[12] = 0; rec[13] = 0; rec[14] = rowPower(x, say); rec[15] = (narrow ? 0x40 : 0) | (noScan ? 0 : 0x04) | (lock ? 0x80 : 0); rec[19] = mode;
+  rec.set(enc(name.slice(0, 12)), 20);
   return { loc, rec };
 }
+// A whole file -> {table, count, skipped, notes, about}. about: notes on the file as a whole.
+function importCsv(text) {
+  const rows = parseCsv(text), table = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF), notes = [], skipped = [], about = [], seen = new Set();
+  const locs = rows.map(x => /^\d+(\.0*)?$/.test(x.Location || "") ? parseInt(x.Location, 10) : NaN);
+  if (rows.length && locs.every(Number.isNaN)) { about.push("The file has no channel numbers, so the channels are numbered in the order they're listed."); rows.forEach((x, i) => { x.Location = String(i + 1); }); }
+  else if (locs.includes(0)) { about.push("The file counts from 0 and the radio from 1, so every channel moves up by one."); rows.forEach((x, i) => { if (!Number.isNaN(locs[i])) x.Location = String(locs[i] + 1); }); }
+  for (const x of rows) {
+    const r = csvRowToRecord(x, notes); if (r.skip) { skipped.push(r.skip); continue; }
+    if (seen.has(r.loc)) notes.push(`${r.loc}: listed twice, the last one is used`);
+    seen.add(r.loc); table.set(r.rec, (r.loc - 1) * CH_RECORD);
+  }
+  if (!rows.has("Power")) about.push("There's no power column, so every channel is set to low power.");
+  if (rows.unused.length) about.push(`Columns not used: ${rows.unused.join(", ")}.`);
+  return { table, count: seen.size, skipped, notes, about };
+}
+
 function decodeRecord(rec) {
   const rx = bcdDecode(rec.subarray(0, 4));
   if (rx === null) return null;
@@ -810,7 +923,7 @@ function decodeRecord(rec) {
   const mb = rec[19];
   const mode = mb === 2 ? (narrow ? "NAM" : "AM") : mb === 3 ? "USB" : mb === 0xFF && rx >= 108e6 && rx < 136e6 ? "AM" : narrow ? "NFM" : "FM";
   return { rx, tx: bcdDecode(rec.subarray(4, 8)), rxT: toneDecode(rec[8] | rec[9] << 8), txT: toneDecode(rec[10] | rec[11] << 8),
-    power: ["High", "Low", "Med"][rec[14]] || "High", mode, scan: !!(rec[15] & 0x04), name };
+    power: ["High", "Low", "Med"][rec[14]] || "High", mode, scan: !!(rec[15] & 0x04), locked: !!(rec[15] & 0x80), name };
 }
 function recordsToCsv(table) {
   const lines = [CSV_HEAD.join(",")];
@@ -837,17 +950,23 @@ function recordsToCsv(table) {
       dp = (t && t.kind === "dcs" ? t.pol : "N") + (r && r.kind === "dcs" ? r.pol : "N");
     }
     lines.push([n + 1, q(c.name), (c.rx / 1e6).toFixed(6), duplex, (offset / 1e6).toFixed(6), tone, rT, cT, dc, dp, rdc, cross,
-      c.mode, "12.50", c.scan ? "" : "S", c.power, "", "", "", "", ""].join(","));
+      c.mode, "12.50", c.scan ? "" : "S", c.power, c.locked ? "TX lock" : "", "", "", "", ""].join(","));
   }
   return lines.join("\r\n") + "\r\n";
 }
 const channelAt = (t, i) => t.subarray(i * CH_RECORD, (i + 1) * CH_RECORD);
 function countChannels(t) { let n = 0; for (let i = 0; i < t.length; i += CH_RECORD) if (t[i] !== 0xFF) n++; return n; }
-// The radio keeps a channel's TX lock (byte 15 bit 7) when a write leaves the low half of its frequency the same.
-// Setting it here too means a retry after a broken write can't lose a lock.
-function keepLocks(want, old) {
+// What a write takes over from the radio's old list, for channels that stay in the same place.
+// TX lock (byte 15 bit 7): the radio keeps it when the low half of the frequency is the same. Setting it here too
+// means a retry after a broken write can't lose a lock.
+// From a CSV, also what a CSV can't hold: busy lock, scramble, band groups and DTMF, if the frequency is the same.
+function carryOver(want, old, fromCsv) {
   const out = want.slice();
-  for (let i = 0; i < CH_SLOTS; i++) { const w = channelAt(out, i), o = channelAt(old, i); if (w[0] !== 0xFF && o[15] & 0x80 && o[0] === w[0] && o[1] === w[1] && !(o[0] === 0xFF && o[1] === 0xFF)) w[15] |= 0x80; }
+  for (let i = 0; i < CH_SLOTS; i++) {
+    const w = channelAt(out, i), o = channelAt(old, i); if (w[0] === 0xFF || o[0] === 0xFF) continue;
+    if (o[15] & 0x80 && o[0] === w[0] && o[1] === w[1]) w[15] |= 0x80;
+    if (fromCsv && sameBytes(o.subarray(0, 4), w.subarray(0, 4))) { w[15] |= o[15] & 0x08; for (const b of [12, 13, 16, 17, 18]) w[b] = o[b]; }
+  }
   return out;
 }
 // The first write to a 128-channel sector erases it, so every touched sector is written whole. Sectors that
@@ -1218,7 +1337,7 @@ function install() {
 
 // ---------------------------------------------------------------------------------------------
 // Channels
-let chTable = null;
+let chTable = null, chFromCsv = false;
 const oldList = () => { try { const s = store.get("oldChannels"); return s ? fromB64(s) : keptOld; } catch (e) { return keptOld; } };
 let keptOld = null;
 const renderOld = () => $("chOldRow").classList.toggle("hidden", !oldList());
@@ -1226,10 +1345,10 @@ function showChannels(table, from, extra = "", cls = "ok") {
   const rows = [];
   for (let n = 0; n < CH_SLOTS; n++) {
     const c = decodeRecord(channelAt(table, n)); if (!c) continue;
-    rows.push(`<tr><td class="num">${n + 1}</td><td>${esc(c.name)}</td><td class="num">${(c.rx / 1e6).toFixed(5)}</td><td class="num">${c.tx === null ? "receive only" : c.tx === c.rx ? "same" : (c.tx / 1e6).toFixed(5)}</td>
+    rows.push(`<tr><td class="num">${n + 1}</td><td>${esc(c.name)}</td><td class="num">${(c.rx / 1e6).toFixed(5)}</td><td class="num">${c.tx === null ? "receive only" : (c.tx === c.rx ? "same" : (c.tx / 1e6).toFixed(5)) + (c.locked ? ' <span class="careful">TX lock</span>' : "")}</td>
       <td>${c.txT || c.rxT ? `${toneText(c.txT)} / ${toneText(c.rxT)}` : "none"}</td><td>${c.mode}</td><td>${c.power}</td><td>${c.scan ? "yes" : "no"}</td></tr>`);
   }
-  chTable = rows.length ? table : null; // an empty list would wipe the radio's channels
+  chFromCsv = false; chTable = rows.length ? table : null; // an empty list would wipe the radio's channels
   $("chTable").tBodies[0].innerHTML = rows.join(""); $("chPreview").classList.toggle("hidden", !rows.length);
   $("chWriteBtn").textContent = `Write ${plural(rows.length, "channel")}`;
   note("chNote", rows.length ? `<p>${plural(rows.length, "channel")} from ${from}. Check them below before writing.</p>${extra}` : `<p>There are no usable channels in ${from}.</p>${extra}`, rows.length ? cls : "bad");
@@ -1239,18 +1358,14 @@ $("chFile").onchange = async e => {
   chTable = null; $("chPreview").classList.add("hidden");
   try {
     const u8 = new Uint8Array(await f.arrayBuffer()), table = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF), from = `<b>${esc(f.name)}</b>`;
-    if (/\.csv$/i.test(f.name)) {
-      const notes = [], skipped = [], seen = new Set();
-      for (const x of parseCsv(new TextDecoder().decode(u8))) {
-        const r = csvRowToRecord(x, notes); if (r.skip) { skipped.push(r.skip); continue; }
-        if (seen.has(r.loc)) notes.push(`${r.loc}: listed twice, the last one is used`);
-        seen.add(r.loc); table.set(r.rec, (r.loc - 1) * CH_RECORD);
-      }
-      const list = (t, a) => a.length ? `<p><b>${t}</b></p><ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-      showChannels(table, from, list("Left out", skipped) + list("Changed to fit the radio", notes) + (seen.size ? "<p>A CSV has no band groups, so these channels will be in every band. A backup keeps them.</p>" : ""), skipped.length || notes.length ? "warn" : "ok");
+    if (/\.(csv|txt|tsv)$/i.test(f.name)) {
+      const r = importCsv(decodeText(u8)), list = (t, a) => a.length ? `<p><b>${t}</b></p><ul class="long">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+      showChannels(r.table, from, r.about.map(t => `<p>${esc(t)}</p>`).join("") + list("Left out", r.skipped) + list("Check these", r.notes) + (r.count ? "<p>A CSV can't hold band groups, busy lock or scramble. A channel that keeps its place and frequency keeps those; a new one goes into every band.</p>" : ""), r.skipped.length || r.notes.length ? "warn" : "ok");
+      chFromCsv = true;
     } else {
       let bin = u8;
       if (/\.zip$/i.test(f.name)) { const z = (await readZip(u8)).find(x => x.name.endsWith("radio_channels.bin")); if (!z) throw new Error("There's no radio_channels.bin in this zip."); bin = z.data; }
+      if (/\.(xlsx?|ods|numbers)$/i.test(f.name)) throw new Error("this is a spreadsheet. Save it as CSV first");
       if (!bin.length || bin.length % CH_RECORD || bin.length > table.length) throw new Error("This isn't a channel backup.");
       table.set(bin); showChannels(table, from);
     }
@@ -1261,14 +1376,14 @@ $("chOldSave").onclick = saveOld;
 $("chOldLoad").onclick = () => { const t = oldList(); if (t) showChannels(t, "the radio's old list"); };
 $("chWriteBtn").onclick = async () => {
   const t = chTable; if (!t) return;
-  if (await ask("Replace the channel list?", `<p>These ${plural(countChannels(t), "channel")} replace every channel on the radio. The old list is kept in this browser.</p>`, "Write channels")) writeList(t);
+  if (await ask("Replace the channel list?", `<p>These ${plural(countChannels(t), "channel")} replace every channel on the radio. A TX lock already on the radio stays on; only the radio can take it off. The old list is kept in this browser.</p>`, "Write channels")) writeList(t);
 };
-function writeList(t) {
+function writeList(t, fromCsv = chFromCsv) {
   let old = null, touched = false;
   return job("Writing channels", {
     fail: e => !touched ? { title: e.message, body: `<p>Nothing was written: the radio's channels are as they were.</p>${e.help || ""}` } :
       { title: "Writing stopped partway", body: `<p>${esc(e.message)}</p><p>Some channels on the radio are missing for now. Write the list again, or put the old one back: it's kept in this browser.</p>${e.help || ""}`,
-        buttons: [["Write again", () => { closeJob(); writeList(t); }, true], ["Save the old list", saveOld]] },
+        buttons: [["Write again", () => { closeJob(); writeList(t, fromCsv); }, true], ["Save the old list", saveOld]] },
   }, async ctx => {
     let want = t, wrote = false;
     for (let round = 1; ; round++) {
@@ -1276,8 +1391,8 @@ function writeList(t) {
         ctx.step(round === 1 ? "Reading the current list." : "Checking what the radio has now.");
         const now = await c.readChannels(f => ctx.progress(f * 0.3));
         if (!old) {
-          old = now; want = keepLocks(t, old);
-          if (store.get("chBroken") && oldList()) want = keepLocks(want, oldList());
+          old = now; want = carryOver(t, old, fromCsv);
+          if (store.get("chBroken") && oldList()) want = carryOver(want, oldList(), fromCsv);
         }
         if (sameBytes(now, want)) return 0;
         // After a broken write the radio holds half a list: keep the older, whole one.
@@ -1382,7 +1497,7 @@ class SimRadio {
       const b = this.rx[0];
       if (b === 0x46) { this.rx.shift(); reply(enc("SIMULATED RADIO ")); } else if (b === 0x4D) { this.rx.shift(); reply(enc("SIMULATED      ")); }
       else if (b === 0x53) { if (this.rx.length < 25) return; this.rx.splice(0, 25); reply(Uint8Array.of(6)); }
-      else if (b === 0x52) { if (this.rx.length < 4) return; const [, hi, lo, n] = this.rx.splice(0, 4), a = hi << 8 | lo; reply(concat([Uint8Array.of(0x52, hi, lo, n), stockCrypt(this.stockMem.subarray(a, a + n))])); }
+      else if (b === 0x52) { if (this.rx.length < 4) return; const [, hi, lo, n] = this.rx.splice(0, 4), a = hi << 8 | lo; reply(concat([this.stockNoEcho ? new Uint8Array(4) : Uint8Array.of(0x52, hi, lo, n), stockCrypt(this.stockMem.subarray(a, a + n))])); }
       else this.rx.shift();
     }
   }
