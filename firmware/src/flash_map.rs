@@ -597,7 +597,7 @@ impl Settings {
         rptrl: 0,
         vox_delay: 5, // 1.0s
         battery_cal_raw: 2537,
-        side1_short: 5, // Opens TEXT (the physical CALL button)
+        side1_short: 5, // Opens the Scanner (the physical CALL button)
         side1_long: 0,  // None
         side2_short: 8, // Flashlight (physical flashlight button)
         side2_long: 0,  // None

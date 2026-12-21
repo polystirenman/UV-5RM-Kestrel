@@ -528,7 +528,7 @@ opens the band list):
 
 | Item | Default |
 |---|---|
-| S1 short / S1 long | Text / None |
+| S1 short / S1 long | Scanner / None |
 | S2 short / S2 long | Light / None |
 | Band long | None |
 
@@ -541,7 +541,7 @@ The functions:
 | Monitor | Open the squelch (again to close) |
 | Mode | FM → AM → USB |
 | TX tone | Transmit the tone burst while held |
-| Text | Open the Scanner app, wherever it is in the app list (up to v1.1.2: the 8th app) |
+| Scanner | Open the Scanner app, wherever it is in the app list (up to v1.1.2 it was called Text, and opened the 8th app) |
 | Scan | Start scanning |
 | Power | HIGH → LOW → MID |
 | Light | Flashlight on / off |

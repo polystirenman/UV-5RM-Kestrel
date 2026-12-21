@@ -94,7 +94,7 @@ flash it first.
 Brightness setting) and slots 9–15. Slots 1–8 haven't changed.
 
 **Another order:** any app works in any slot; give the slot number you want in the command. Up to v1.1.2,
-keep Spectrum in slot 3 and Scanner in slot 7, because `#` `7` and the Text side key open those slots.
+keep Spectrum in slot 3 and Scanner in slot 7, because `#` `7` and a side key set to Text open those slots.
 Later firmware finds the two apps wherever they are.
 
 ## 5. After flashing
