@@ -1,8 +1,5 @@
-use super::{scan, App};
+use super::{overlay, scan, App};
 use cortex_m::peripheral::SYST;
-
-/// The menu slot TEXT is installed in.
-pub(super) const TEXT_SLOT: u8 = 7;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum KeyFunction {
@@ -57,7 +54,7 @@ pub(super) fn invoke(app: &mut App, syst: &mut SYST, func: KeyFunction) {
         // opening one on a locked radio would leave no way to close it.
         KeyFunction::OpenText => {
             if !app.key_lock {
-                super::overlay::enter(app, syst, TEXT_SLOT);
+                overlay::open_app(app, syst, overlay::SCANNER);
             }
         }
         KeyFunction::Scan => scan::enter(app, syst),

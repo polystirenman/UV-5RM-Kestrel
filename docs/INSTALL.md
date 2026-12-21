@@ -91,8 +91,11 @@ Each app is read back and checked after it's written. Slots 9–15 need the v1.1
 flash it first.
 
 **Updating from v1.0.x:** flash the new firmware, then install `0-settings.app` (it has the new
-Brightness setting) and slots 9–15. Slots 1–8 haven't changed. Keep the slot numbers as shown: the firmware
-opens Spectrum from slot 3 (`#` `7`), and the `#` `5` range is shared with Spectrum and Scanner.
+Brightness setting) and slots 9–15. Slots 1–8 haven't changed.
+
+**Another order:** any app works in any slot; give the slot number you want in the command. Up to v1.1.2,
+keep Spectrum in slot 3 and Scanner in slot 7, because `#` `7` and the Text side key open those slots.
+Later firmware finds the two apps wherever they are.
 
 ## 5. After flashing
 

@@ -176,19 +176,43 @@ fn peek_header(app: &mut App, slot: u8) -> PackageHeader {
     PackageHeader::from_bytes(&hdr_buf)
 }
 
-pub(crate) fn slot_valid(app: &mut App, slot: u8) -> bool {
+/// The header of the app in `slot`, if there is one this firmware can run.
+#[inline(never)]
+fn app_header(app: &mut App, slot: u8) -> Option<PackageHeader> {
     let hdr = peek_header(app, slot);
-    hdr.magic == MAGIC
-        && hdr.build_hash == BUILD_HASH
-        && hdr.segment(0).is_some()
+    (hdr.magic == MAGIC && hdr.build_hash == BUILD_HASH && hdr.segment(0).is_some()).then_some(hdr)
+}
+
+pub(crate) fn slot_valid(app: &mut App, slot: u8) -> bool {
+    app_header(app, slot).is_some()
+}
+
+/// The apps the `#` 7 and Text shortcuts open, in whatever slot they are:
+/// the first 8 bytes of the name in the app's header.
+pub(crate) const SPECTRUM: u64 = u64::from_le_bytes(*b"Spectrum");
+pub(crate) const SCANNER: u64 = u64::from_le_bytes(*b"Scanner\0");
+
+#[inline(never)]
+pub(crate) fn is_app(app: &mut App, slot: u8, name: u64) -> bool {
+    app_header(app, slot).is_some_and(|h| {
+        let n = &h.name;
+        u64::from_le_bytes([n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7]]) == name
+    })
+}
+
+/// Opens the app called `name`; nothing if it isn't installed.
+#[inline(never)]
+pub(crate) fn open_app(app: &mut App, syst: &mut SYST, name: u64) {
+    if let Some(slot) = (0..SLOT_COUNT).find(|&slot| is_app(app, slot, name)) {
+        enter(app, syst, slot);
+    }
 }
 
 pub(crate) fn slot_name(app: &mut App, slot: u8, w: &mut dyn crate::ui::Out) {
-    if !slot_valid(app, slot) {
+    let Some(hdr) = app_header(app, slot) else {
         let _ = w.write_str("Empty");
         return;
-    }
-    let hdr = peek_header(app, slot);
+    };
     let end = hdr.name.iter().position(|&b| b == 0).unwrap_or(hdr.name.len());
     let _ = w.write_str(crate::ui::ascii_str(&hdr.name[..end]));
 }

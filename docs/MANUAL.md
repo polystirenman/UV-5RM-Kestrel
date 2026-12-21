@@ -541,7 +541,7 @@ The functions:
 | Monitor | Open the squelch (again to close) |
 | Mode | FM → AM → USB |
 | TX tone | Transmit the tone burst while held |
-| Text | Open the app in slot 7 (the Scanner) |
+| Text | Open the Scanner app, wherever it is in the app list (up to v1.1.2: the 8th app) |
 | Scan | Start scanning |
 | Power | HIGH → LOW → MID |
 | Light | Flashlight on / off |
@@ -601,7 +601,8 @@ line. Apps that keep settings save them between uses.
 | 15 | [Messages](#messages-app) | Short texts between radios |
 | 16 | [Signal chart](#signal-chart) | One frequency's signal over time |
 
-The number in the list is one more than the app's install slot (Settings is slot 0).
+The number in the list is one more than the app's install slot (Settings is slot 0). Apps work in any slot
+and keep their data when moved.
 
 ### Channels
 

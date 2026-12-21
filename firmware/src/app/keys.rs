@@ -65,9 +65,9 @@ pub(super) fn dispatch(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
                 KeyEventKind::Long => long_function(app, ev.key),
                 _ => 0,
             };
-            if slot == keyfn::TEXT_SLOT
-                && matches!(ev.key, KeyId::Side1 | KeyId::Side2)
+            if matches!(ev.key, KeyId::Side1 | KeyId::Side2)
                 && keyfn::from_u8(func) == keyfn::KeyFunction::OpenText
+                && super::overlay::is_app(app, slot, super::overlay::SCANNER)
             {
                 super::overlay::close_to_radio(app, syst);
             } else {
@@ -106,8 +106,6 @@ fn dispatch_tx_tone(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
         _ => {}
     }
 }
-
-const SPECTRUM_SLOT: usize = 3;
 
 fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
     app.dual_hold_ticks = DUAL_STANDBY_HOLD_TICKS;
@@ -174,7 +172,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
         KeyEventKind::Single => {
             // `#` then a digit: 1 swaps A and B, 2 copies
             // the active side to the other, 3 reverse, 5 sets the scan range
-            // to A..B, 7 opens SPECTRUM (slot 3) on it, 0 monitor, 4 night
+            // to A..B, 7 opens SPECTRUM on it, 0 monitor, 4 night
             // red, 6 frequency history, 8 tone search, 9 priority channel.
             if core::mem::take(&mut app.pound_fn) {
                 match digit_value(ev.key) {
@@ -187,9 +185,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
                     Some(8) => super::side_ops::tone_find_start(app, syst),
                     Some(4) => scan::toggle_night(app, syst),
                     Some(6) => super::history::open(app),
-                    Some(7) if launcher::is_available_at(app, SPECTRUM_SLOT) => {
-                        super::overlay::enter(app, syst, SPECTRUM_SLOT as u8)
-                    }
+                    Some(7) => super::overlay::open_app(app, syst, super::overlay::SPECTRUM),
                     _ => {}
                 }
                 return;

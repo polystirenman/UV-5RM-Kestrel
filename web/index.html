@@ -276,6 +276,7 @@ summary { cursor: pointer; font-weight: 600; }
   <div class="block">
     <h3>Install</h3>
     <div class="row"><button id="appReadBtn">See what's installed</button><button id="appAllBtn">Select all</button><button id="appNoneBtn">Select none</button></div>
+    <div class="row"><label><input type="checkbox" id="appKeep" checked> Keep the order of the apps on the radio</label></div>
     <div class="table"><table id="appTable"><thead><tr><th></th><th>App</th><th>On the radio</th><th>New file</th></tr></thead><tbody></tbody></table></div>
     <div class="row"><button id="appInstallBtn" class="main" disabled>Install apps</button></div>
   </div>
@@ -664,6 +665,19 @@ function parseApp(d) {
     if (off + size > d.length || crc32(d.subarray(off, off + size)) !== dv.getUint32(at + 16, true)) throw new Error("damaged file, download it again");
   }
   return appName(d);
+}
+// Where each new app goes when the radio's owner has changed the order. apps: by slot, {name, release, home}; names: what each
+// slot on the radio holds, or null. Release apps go where the radio already has them. One it doesn't have goes to its usual
+// slot, or to an empty one if that's taken. Other files stay in the slot their file name gives.
+function placeApps(apps, names) {
+  const out = apps.map(a => a && !a.release ? a : null); let rest = apps.filter(a => a && a.release).sort((a, b) => a.home - b.home);
+  const put = pick => { rest = rest.filter(a => { const s = pick(a); if (s < 0) return true; out[s] = a; return false; }); };
+  put(a => names[a.home] === a.name && !out[a.home] ? a.home : -1);
+  put(a => names.findIndex((n, s) => n === a.name && !out[s]));
+  put(a => names[a.home] === null && !out[a.home] ? a.home : -1);
+  put(a => names.findIndex((n, s) => n === null && !out[s]));
+  put(a => !out[a.home] ? a.home : out.indexOf(null));
+  return out;
 }
 // The first 512 bytes hold the header, and go in last: until they do, the radio shows the slot as Empty, so an
 // install that breaks off can't leave a half-written app that looks whole.
@@ -1388,9 +1402,24 @@ async function addApp(path, data, notes) {
   try {
     const name = parseApp(data);
     if (newApps[slot]) notes.push(`${file}: replaces ${newApps[slot].file}, which has the same slot`);
-    newApps[slot] = { name, file, data, release: RELEASE.sums["apps/" + file] === await sha256(data) }; selected.add(slot);
+    newApps[slot] = { name, file, data, home: slot, release: RELEASE.sums["apps/" + file] === await sha256(data) }; selected.add(slot);
   } catch (e) { notes.push(`${file}: ${e.message}`); }
 }
+// Puts the new apps in the radio's own order, or in the usual one. -> how many are somewhere else than usual
+function arrange(names) {
+  const picked = new Set([...selected].map(s => newApps[s])); newApps = placeApps(newApps, $("appKeep").checked ? names : []);
+  selected.clear(); newApps.forEach((a, s) => { if (a && picked.has(a)) selected.add(s); });
+  return newApps.filter((a, s) => a && a.home !== s).length;
+}
+async function followOrder(c) {
+  const names = []; for (let s = 0; s < SLOT_COUNT; s++) names.push(appName(await c.readRaw(slotAddr(s), 64)));
+  return { names, moved: arrange(names) };
+}
+$("appKeep").onchange = () => {
+  onRadio = onRadio.map(a => a && { name: a.name }); if (!onRadio.includes(undefined)) arrange(onRadio.map(a => a && a.name)); else arrange([]);
+  newApps.forEach((a, s) => { if (a) selected.add(s); }); renderApps();
+};
+const orderText = n => n ? `<p>${n === 1 ? "1 app isn't" : `${n} apps aren't`} in the usual place on this radio, and ${n === 1 ? "stays" : "stay"} where ${n === 1 ? "it is" : "they are"}.</p>` : "";
 function clearApps() { newApps.fill(null); selected.clear(); onRadio = onRadio.map(a => a && { name: a.name }); }
 $("appFetchBtn").onclick = async () => {
   $("appFetchBtn").disabled = true; clearApps(); renderApps();
@@ -1418,8 +1447,8 @@ function renderApps() {
   $("appTable").tBodies[0].innerHTML = APP_LABELS.map((label, s) => {
     const a = newApps[s], r = onRadio[s];
     return `<tr><td><input type="checkbox" data-slot="${s}" aria-label="Install ${esc(a ? a.name : label)}" ${a ? "" : "disabled"} ${selected.has(s) ? "checked" : ""}></td>
-      <td class="num">${s + 1}. ${esc(a ? a.name : label)}</td>
-      <td>${r === undefined ? '<span class="soft">not read</span>' : r === null ? '<span class="soft">Empty</span>' : r.failed ? '<span class="wrong">not installed</span>' : r.same ? '<span class="good">up to date</span>' : a && r.same === false ? `<span class="careful">different version</span>` : esc(r.name)}</td>
+      <td class="num">${s + 1}. ${esc(a ? a.name : r ? r.name : label)}</td>
+      <td>${r === undefined ? '<span class="soft">not read</span>' : r === null ? '<span class="soft">Empty</span>' : r.failed ? '<span class="wrong">not installed</span>' : r.same ? '<span class="good">up to date</span>' : a && r.same === false ? `<span class="careful">${r.name === a.name ? "different version" : esc(r.name) + ", another app"}</span>` : esc(r.name)}</td>
       <td>${a ? `${esc(a.file)}${a.release ? "" : ' <span class="careful">not a release file</span>'}` : '<span class="soft">none</span>'}</td></tr>`;
   }).join("");
   renderAppButtons();
@@ -1430,10 +1459,11 @@ $("appAllBtn").onclick = () => { newApps.forEach((a, s) => { if (a) selected.add
 $("appNoneBtn").onclick = () => { selected.clear(); renderApps(); };
 $("appReadBtn").onclick = () => job("Reading the installed apps", { keep: "This only reads. Leave the radio on and the cable in." }, async ctx => {
   ctx.step("Comparing with the new files.");
+  let moved = 0;
   onRadio = await sessions(ctx, async c => {
-    const out = [];
+    const out = [], order = await followOrder(c); moved = order.moved;
     for (let s = 0; s < SLOT_COUNT; s++) {
-      const name = appName(await c.readRaw(slotAddr(s), 64)), a = newApps[s];
+      const name = order.names[s], a = newApps[s];
       out.push(name === null ? null : { name, same: a ? a.name === name && sameBytes(await c.readRaw(slotAddr(s), a.data.length), a.data) : undefined });
       ctx.progress((s + 1) / SLOT_COUNT);
     }
@@ -1442,21 +1472,24 @@ $("appReadBtn").onclick = () => job("Reading the installed apps", { keep: "This 
   newApps.forEach((a, s) => { if (a) { if (onRadio[s] && onRadio[s].same) selected.delete(s); else selected.add(s); } });
   renderApps();
   const have = onRadio.filter(Boolean).length, todo = [...selected].length, any = newApps.some(Boolean);
-  return { title: `${plural(have, "app")} on the radio`, body: any ? `<p>${todo ? `${todo} of the new files differ or are missing on the radio. They're selected.` : "All of them match the new files. There's nothing to install."}</p>` : "<p>Choose the new apps to compare them with these.</p>" };
+  return { title: `${plural(have, "app")} on the radio`, body: any ? `<p>${todo ? `${todo} of the new files differ or are missing on the radio. They're selected.` : "All of them match the new files. There's nothing to install."}</p>${orderText(moved)}` : "<p>Choose the new apps to compare them with these.</p>" };
 });
 $("appInstallBtn").onclick = () => install();
-function install() {
-  const slots = [...selected].filter(s => newApps[s]).sort((a, b) => a - b), files = slots.map(s => newApps[s]);
+// again: the rest of an install that broke off. The order is settled then, and the unfinished app's slot looks empty.
+function install(again) {
+  const picked = () => [...selected].filter(s => newApps[s]).sort((a, b) => a - b); let slots = picked(), settled = !!again, moved = 0;
+  const files = slots.map(s => newApps[s]);
   if (!slots.length) return;
-  const left = new Map(slots.map((s, i) => [s, files[i]])), bad = [], noSlot = [];
+  let left = new Map(slots.map((s, i) => [s, files[i]])); const bad = [], noSlot = [];
   const total = files.reduce((n, a) => n + 512 * Math.ceil(a.data.length / 512), 0); let base = 0;
   const list = () => [...left.values()].map(a => esc(a.name)).join(", ");
   return job("Installing apps", {
     keep: "Leave the radio on and the cable in. It shows PROGRAMMING until it's done.",
     fail: e => ({ title: "Installing stopped partway", body: `<p>${esc(e.message)}</p><p>${slots.length - left.size} of ${slots.length} installed. Still to do: ${list()}.</p><p>The radio works as usual. An unfinished app shows as Empty until you install it.</p>${e.help}`,
-      buttons: [["Install the rest", () => { closeJob(); install(); }, true]] }),
+      buttons: [["Install the rest", () => { closeJob(); install(settled); }, true]] }),
   }, async ctx => {
     await sessions(ctx, async c => {
+      if (!settled) { moved = (await followOrder(c)).moved; slots = picked(); left = new Map(slots.map(s => [s, newApps[s]])); settled = true; renderApps(); }
       for (const [s, a] of [...left]) {
         ctx.step(`${a.name}, ${slots.length - left.size + 1} of ${slots.length}.`);
         const size = 512 * Math.ceil(a.data.length / 512); let part = 0, good = true;
@@ -1472,7 +1505,7 @@ function install() {
     const n = slots.length - bad.length - noSlot.length;
     if (n && !bad.length && !noSlot.length) stepDone("apps");
     return { title: bad.length ? `${plural(bad.length, "app")} couldn't be installed` : noSlot.length && !n ? "This firmware has no slots for these apps" : `${plural(n, "app")} installed`,
-      body: (n ? `<p>${plural(n, "app")} written, read back and checked. The radio is restarting.</p>` : "") +
+      body: (n ? `<p>${plural(n, "app")} written, read back and checked. The radio is restarting.</p>${orderText(moved)}` : "") +
         (noSlot.length ? `<p>Skipped: ${noSlot.map(esc).join(", ")}. The radio's firmware has only 9 app slots. Flash Kestrel 1.1 or later, then install them.</p>` : "") +
         (bad.length ? `<p>These read back wrong three times, so their slots were cleared: ${bad.map(esc).join(", ")}. Check the cable and try them again.</p>` : ""),
       buttons: noSlot.length ? [["Go to firmware", () => { closeJob(); go("firmware"); }, true]] : [] };
