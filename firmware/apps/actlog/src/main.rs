@@ -29,7 +29,6 @@ const KEY_DOWN: u8 = 15;
 
 const F5: u8 = 0;
 const F6: u8 = 1;
-const F9: u8 = 2;
 /// The firmware's tall frequency digits ('-' .. '9' only).
 const FQ: u8 = 3;
 

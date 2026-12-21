@@ -1,3 +1,6 @@
+// pre_init is deprecated in favour of assembly, but this one only paints unused stack and touches no statics.
+#![allow(deprecated)]
+
 const PATTERN: u32 = 0xA5A5_A5A5;
 
 const PAINT_MARGIN: u32 = 128;

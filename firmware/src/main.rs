@@ -1,5 +1,7 @@
 #![no_std]
 #![no_main]
+// The linker notes that .text starts on a 4-byte boundary, as cortex-m-rt lays it out. The Cortex-M4 doesn't mind.
+#![allow(linker_messages)]
 
 mod app;
 mod board;

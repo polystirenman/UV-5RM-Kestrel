@@ -2100,7 +2100,7 @@ fn draw(api: &Api) -> AppResult {
     };
     let window_start = scroll_top(total, selected);
 
-    unsafe {
+    {
         let rows = &mut rows_buf;
         for i in 0..VISIBLE_ROWS {
             rows[i] = ListRow {

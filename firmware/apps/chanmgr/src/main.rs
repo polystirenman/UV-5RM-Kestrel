@@ -1272,7 +1272,7 @@ fn draw(api: &Api) -> AppResult {
 
     let window_start = scroll_top(total, selected);
 
-    unsafe {
+    {
         let rows = &mut rows_buf;
         match &state.phase {
             Phase::List(list) => {
