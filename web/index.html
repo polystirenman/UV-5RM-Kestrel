@@ -3,274 +3,315 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kestrel: flash and program</title>
+<meta name="color-scheme" content="light dark">
+<title>Kestrel flash tool</title>
 <style>
 :root {
-  --bg: #0e1318; --card: #161d25; --card2: #1c2530; --line: #2a3542; --text: #e6edf3; --muted: #8b98a5;
-  --accent: #3d8bfd; --accent2: #f5a524; --ok: #3fb950; --bad: #f85149; --warn: #d29922;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --bench: #e8ecee; --panel: #ffffff; --well: #f2f5f6; --ink: #16202a; --soft: #536370; --edge: #cbd4d9;
+  --blue: #0a5cc7; --blue-ink: #ffffff; --green: #14703a; --amber: #8f5600; --red: #b3261e;
+  --blue-wash: #e3eefc; --green-wash: #e0f2e6; --amber-wash: #fbefd9; --red-wash: #fbe6e4;
+  --case: #23282d;
+  --display: "DIN Alternate", Bahnschrift, "D-DIN", "Roboto Condensed", "Ubuntu Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+  --code: ui-monospace, "SF Mono", Consolas, "DejaVu Sans Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bench: #1a2127; --panel: #242d34; --well: #1e262c; --ink: #e7edf0; --soft: #a3b2bc; --edge: #3b4851;
+    --blue: #7db4ff; --blue-ink: #0b1c30; --green: #6fd193; --amber: #f0b95a; --red: #ff9b92;
+    --blue-wash: #1f3550; --green-wash: #1d3a29; --amber-wash: #40321a; --red-wash: #472623;
+    --case: #0f1316;
+  }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-a { color: var(--accent); }
-header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
-header h1 { font-size: 18px; margin: 0; letter-spacing: .3px; }
-header h1 span { color: var(--accent); }
-#portState { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; }
-.dot.on { background: var(--ok); }
-nav { display: flex; gap: 4px; padding: 10px 24px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-nav button { background: none; border: none; border-bottom: 3px solid transparent; color: var(--muted); padding: 8px 12px; font: inherit; cursor: pointer; border-radius: 0; }
-nav button.active { color: var(--text); border-bottom-color: var(--accent); }
-nav button b { color: var(--accent); margin-right: 6px; }
-main { max-width: 980px; margin: 0 auto; padding: 20px 24px 60px; }
+html { scrollbar-gutter: stable; }
+body { margin: 0; background: var(--bench); color: var(--ink); font: 16px/1.55 var(--body); }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-size: 34px; }
+h3 { font-size: 20px; }
+p { margin: 8px 0; max-width: 68ch; }
+ol, ul { margin: 8px 0; padding-left: 24px; max-width: 68ch; }
+li { margin: 5px 0; }
+a { color: var(--blue); }
+code { font: 0.88em var(--code); background: var(--well); border: 1px solid var(--edge); border-radius: 3px; padding: 1px 5px; overflow-wrap: anywhere; }
+.soft { color: var(--soft); }
+.small { font-size: 14px; }
+.hidden { display: none !important; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+button { font: 600 15px/1.2 var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 11px 16px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--blue); }
+button.main { background: var(--blue); border-color: var(--blue); color: var(--blue-ink); }
+button.main:hover:not(:disabled) { filter: brightness(1.1); }
+button.link { background: none; border: 0; padding: 4px 0; color: var(--blue); text-decoration: underline; font-weight: 500; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+select { font: 15px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 9px 10px; }
+input[type=file] { font: 14px var(--body); max-width: 100%; }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-color: var(--blue); flex: none; margin: 3px 0 0; }
+
+header { background: var(--panel); border-bottom: 1px solid var(--edge); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+header .wrap { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; padding-top: 14px; padding-bottom: 14px; }
+header h1 { font-size: 26px; }
+header .what { color: var(--soft); font-size: 15px; }
+#port { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 15px; }
+#portText::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--soft); margin-right: 8px; }
+#port.on #portText::before { background: var(--green); border-color: var(--green); }
+#port.lost #portText::before { background: var(--red); border-color: var(--red); }
+
+nav { background: var(--panel); border-bottom: 1px solid var(--edge); position: sticky; top: 0; z-index: 3; }
+nav .wrap { display: flex; overflow-x: auto; gap: 4px; }
+nav button { background: none; border: 0; border-radius: 0; border-bottom: 4px solid transparent; padding: 13px 14px 10px; white-space: nowrap; color: var(--soft); display: flex; gap: 8px; align-items: center; }
+nav button[aria-current=step] { color: var(--ink); border-bottom-color: var(--blue); }
+nav .n { display: inline-grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; border: 2px solid currentColor; font-size: 13px; }
+nav .done .n { background: var(--green); border-color: var(--green); color: var(--panel); }
+nav .gap { width: 1px; background: var(--edge); margin: 10px 10px; flex: none; }
+
+.bench { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 40px; padding-top: 32px; padding-bottom: 72px; align-items: start; }
+.radio { position: sticky; top: 84px; }
+.case { background: var(--case); border-radius: 14px 14px 8px 8px; padding: 18px 18px 22px; }
+.lcd { background: #000; color: #fff; aspect-ratio: 5 / 4; border-radius: 3px; overflow: hidden; display: grid; place-content: center; text-align: center; font: 700 19px/1.5 var(--code); }
+.lcd img { width: 100%; height: 100%; display: block; }
+.radio h3 { margin-top: 16px; font-size: 18px; }
+.radio p { font-size: 15px; margin: 6px 0; }
+
 section.page { display: none; }
 section.page.active { display: block; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 14px 0; }
-.card h2 { margin: 0 0 8px; font-size: 16px; }
-.card h3 { margin: 14px 0 6px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
-.muted { color: var(--muted); }
-.small { font-size: 13px; }
-p { margin: 6px 0; }
-ol, ul { margin: 6px 0; padding-left: 22px; }
-code, .mono { font-family: var(--mono); font-size: 13px; }
-code { background: var(--card2); padding: 1px 5px; border-radius: 4px; }
-button, .btn { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
-button:hover:not(:disabled) { border-color: var(--accent); }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-button.danger { background: #3a1d1d; border-color: var(--bad); color: #ffd7d5; font-weight: 600; }
-button:disabled { opacity: .45; cursor: not-allowed; }
-.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
-.choice { display: flex; gap: 10px; flex-wrap: wrap; }
-.choice label { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
-.choice input { margin-right: 6px; }
-.notice { border-left: 4px solid var(--accent); background: var(--card2); padding: 10px 14px; border-radius: 6px; margin: 10px 0; }
-.notice.warn { border-color: var(--warn); }
-.notice.bad { border-color: var(--bad); }
-.notice.ok { border-color: var(--ok); }
-.status { min-height: 22px; margin-top: 8px; }
-.status.ok { color: var(--ok); } .status.bad { color: var(--bad); } .status.warn { color: var(--warn); }
-progress { width: 100%; height: 10px; accent-color: var(--accent); margin-top: 8px; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--muted); font-weight: 500; font-size: 13px; }
+.lead { font-size: 18px; margin: 10px 0 22px; }
+.block { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 20px 22px; margin: 0 0 18px; }
+.block > h3 { margin-bottom: 6px; }
+.row { display: flex; gap: 10px 12px; align-items: center; flex-wrap: wrap; margin: 14px 0 0; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 10px 0; }
+.pick label, .tick { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.note { border-radius: 6px; padding: 12px 16px; margin: 14px 0 0; background: var(--blue-wash); }
+.note.ok { background: var(--green-wash); } .note.warn { background: var(--amber-wash); } .note.bad { background: var(--red-wash); }
+.note p:first-child { margin-top: 0; } .note p:last-child { margin-bottom: 0; }
+.note:empty { display: none; }
+.verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.verdict > div { border-radius: 6px; padding: 14px 16px; }
+.verdict .yes { background: var(--green-wash); } .verdict .no { background: var(--red-wash); }
+
+.checks { list-style: none; padding: 0; margin: 12px 0 0; max-width: none; }
+.checks li { padding: 10px 0; border-top: 1px solid var(--edge); margin: 0; display: flex; gap: 10px; }
+.checks li:first-child { border-top: 0; }
+.mark { flex: none; width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--soft); display: grid; place-items: center; font: 700 11px/1 var(--body); }
+.mark.ok { background: var(--green); border-color: var(--green); color: var(--panel); }
+.mark.ok::after { content: "✓"; }
+
+.table { overflow-x: auto; margin-top: 14px; }
+.table.tall { max-height: 400px; overflow-y: auto; border: 1px solid var(--edge); border-radius: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th { text-align: left; font-weight: 600; color: var(--soft); font-size: 14px; background: var(--well); position: sticky; top: 0; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--edge); vertical-align: top; }
 td.num { font-variant-numeric: tabular-nums; }
-.tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); color: var(--muted); }
-.tag.ok { color: var(--ok); border-color: #285c33; } .tag.bad { color: var(--bad); border-color: #6b2a27; } .tag.warn { color: var(--warn); border-color: #6b5220; } .tag.new { color: var(--accent); border-color: #234a85; }
-.scroll { max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
-.idscreen { font-family: var(--mono); background: #000; color: #d0f0ff; padding: 10px 16px; border-radius: 6px; display: inline-block; line-height: 1.35; border: 1px solid var(--line); }
-details.log { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--line); z-index: 6; }
-details.log summary { padding: 6px 24px; cursor: pointer; color: var(--muted); font-size: 13px; }
-#log { margin: 0; padding: 6px 24px 12px; max-height: 220px; overflow: auto; font: 12px/1.45 var(--mono); color: var(--muted); white-space: pre-wrap; }
-dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; max-width: 520px; padding: 20px 22px; }
-dialog::backdrop { background: rgba(0,0,0,.6); }
-dialog h2 { margin-top: 0; font-size: 18px; }
-.hidden { display: none !important; }
-#simBar { background: #2b2410; border-bottom: 1px solid #6b5220; padding: 8px 24px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-input[type=file] { color: var(--muted); }
-select { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+.good { color: var(--green); font-weight: 600; } .careful { color: var(--amber); font-weight: 600; } .wrong { color: var(--red); font-weight: 600; }
+
+dialog { background: var(--panel); color: var(--ink); border: 0; border-radius: 12px; padding: 0; width: min(600px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-shadow: 0 24px 80px rgb(0 0 0 / .45); }
+dialog::backdrop { background: rgb(10 16 20 / .72); }
+#job .top { background: var(--case); color: #fff; padding: 22px 26px; }
+#job .top h2 { font-size: 26px; }
+#jobStep { margin: 6px 0 0; color: #c8d3da; }
+#jobStep:empty { display: none; }
+#jobMeter { height: 26px; margin-top: 14px; background: repeating-linear-gradient(90deg, #3a4249 0 9px, transparent 9px 12px); }
+#jobMeter div { height: 100%; width: 0; background: repeating-linear-gradient(90deg, #00d84a 0 9px, transparent 9px 12px); transition: width .15s linear; }
+#jobMeter.stopped div { background: repeating-linear-gradient(90deg, #ff9d2e 0 9px, transparent 9px 12px); }
+#jobBody { padding: 18px 26px 4px; overflow-wrap: anywhere; }
+#jobActions { padding: 8px 26px 24px; display: flex; flex-wrap: wrap; gap: 10px; }
+
+footer { border-top: 1px solid var(--edge); background: var(--panel); }
+footer .wrap { padding-top: 14px; padding-bottom: 20px; }
+summary { cursor: pointer; font-weight: 600; }
+#log { max-height: 240px; overflow: auto; font: 13px/1.5 var(--code); white-space: pre-wrap; background: var(--well); border: 1px solid var(--edge); border-radius: 6px; padding: 10px 12px; margin: 10px 0; }
+#sim { background: var(--amber-wash); font-size: 14px; }
+#sim .wrap { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+#sim select { padding: 5px 8px; font-size: 14px; }
+
+@media (max-width: 860px) {
+  .wrap { padding-left: 16px; padding-right: 16px; }
+  .bench { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 20px; }
+  .radio { position: static; display: grid; grid-template-columns: 132px 1fr; gap: 16px; align-items: start; }
+  .radio h3 { margin-top: 0; }
+  .case { padding: 9px 9px 12px; border-radius: 9px 9px 5px 5px; }
+  .lcd { font-size: 10px; }
+  h2 { font-size: 28px; }
+  .block { padding: 16px; }
+  .verdict { grid-template-columns: 1fr; }
+  #port { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<div id="simBar" class="hidden">
-  <b>SIMULATED RADIO</b> (nothing is sent to a real radio). Radio is:
-  <select id="simMode">
-    <option value="stock">on, stock firmware</option>
-    <option value="kestrel">on, Kestrel v1.1</option>
-    <option value="kestrel9">on, Kestrel v1.0 (9 app slots)</option>
-    <option value="boot">in flash mode</option>
-    <option value="off">off / cable out</option>
-  </select>
-  <span id="simInfo" class="mono"></span>
-</div>
-<header>
-  <h1><span>Kestrel</span> · flash and program</h1>
-  <div id="portState"><span class="dot" id="portDot"></span><span id="portText">No cable connected</span>
-    <button id="connectBtn" class="primary">Connect cable</button><button id="disconnectBtn" class="hidden">Disconnect</button></div>
-</header>
-<nav id="tabs">
-  <button data-page="check" class="active"><b>1</b>Check radio</button>
-  <button data-page="backup"><b>2</b>Back up</button>
-  <button data-page="firmware"><b>3</b>Firmware</button>
-  <button data-page="apps"><b>4</b>Apps</button>
-  <button data-page="channels"><b>5</b>Channels</button>
-  <button data-page="settings"><b>6</b>Settings</button>
-</nav>
+<div id="sim" class="hidden"><div class="wrap">
+  <b>Simulated radio.</b> Nothing is sent to a real one.
+  <label>Radio <select id="simMode">
+    <option value="stock">on, stock firmware</option><option value="kestrel" selected>on, Kestrel 1.1</option>
+    <option value="kestrel9">on, Kestrel 1.0 (9 app slots)</option><option value="boot">in flash mode</option><option value="off">off</option></select></label>
+  <label>Fault <select id="simFault">
+    <option value="">none</option><option value="noise">noisy cable</option><option value="pull">cable pulled out partway</option>
+    <option value="off">radio dies partway</option><option value="hang">radio restarts partway</option></select></label>
+</div></div>
+<header><div class="wrap">
+  <h1>Kestrel flash tool</h1>
+  <span class="what">for the Baofeng UV-5RM, release <span class="relTag"></span></span>
+  <div id="port" role="status"><span id="portText">Cable not connected</span>
+    <button id="connectBtn" class="main">Connect cable</button><button id="disconnectBtn" class="hidden">Disconnect</button></div>
+</div></header>
+<nav aria-label="Steps"><div class="wrap" id="tabs">
+  <button data-page="check"><span class="n">1</span>Check</button>
+  <button data-page="backup"><span class="n">2</span>Back up</button>
+  <button data-page="firmware"><span class="n">3</span>Firmware</button>
+  <button data-page="apps"><span class="n">4</span>Apps</button>
+  <span class="gap"></span>
+  <button data-page="channels">Channels</button>
+  <button data-page="screen">Brightness</button>
+</div></nav>
+
+<div class="wrap bench">
+<aside class="radio" aria-label="What the radio should show">
+  <div class="case"><div class="lcd" id="lcd"></div></div>
+  <div><h3 id="lcdTitle"></h3><p id="lcdText" class="soft"></p></div>
+</aside>
 <main>
-<div id="noSerial" class="notice bad hidden"><b>This browser can't use the cable.</b> Open this page in Chrome or Edge on a
-  computer (Windows, macOS, Linux). Safari, Firefox and phone browsers don't have Web Serial.</div>
+<div id="noSerial" class="note bad hidden" style="margin:0 0 18px"></div>
+<div id="recover" class="note warn hidden" style="margin:0 0 18px"></div>
 
-<!-- 1. CHECK -->
-<section class="page active" id="page-check">
-  <div class="card">
-    <h2>Check your radio first</h2>
-    <p>Kestrel runs on one hardware version of the Baofeng UV-5RM. Radios that look the same can have a different RF chip,
-      and <b>a flashed radio can't go back to the stock firmware</b>.</p>
-    <ol>
-      <li>Turn the radio off, then hold <b>8</b> while turning it on.</li>
-      <li>Read the screen, then turn the radio off without pressing anything else.</li>
-    </ol>
-    <table>
-      <tr><th>Screen says</th><th>What to do</th></tr>
-      <tr><td><div class="idscreen">5RHNRF B<br>V0.07<br>FACTORY</div><br><span class="small muted">or <code>5RHNRFB-YP07</code> on one line</span></td>
-        <td><span class="tag ok">Supported</span> Carry on with step 2.</td></tr>
-      <tr><td>Anything else</td><td><span class="tag bad">Don't flash</span> It may start but not transmit or receive.</td></tr>
-    </table>
+<section class="page" id="page-check">
+  <h2>Check that Kestrel fits your radio</h2>
+  <p class="lead">Radios that look the same can have a different radio chip inside. A flashed radio can't go back to the stock
+    firmware, so check before you start.</p>
+  <div class="block">
+    <h3>Read the hardware screen</h3>
+    <ol><li>Turn the radio off.</li><li>Hold <b>8</b> and turn it on.</li><li>Read the screen, then turn the radio off without pressing anything else.</li></ol>
+    <div class="verdict">
+      <div class="yes"><b>Go ahead</b><br><code>5RHNRF B</code> with <code>V0.07</code>, or <code>5RHNRFB-YP07</code> on one line.</div>
+      <div class="no"><b>Stop here</b><br>Anything else. Kestrel may start but not receive or transmit.</div>
+    </div>
   </div>
-  <div class="card">
-    <h2>What you need</h2>
-    <ul>
-      <li>Chrome or Edge on a computer.</li>
-      <li>A Baofeng programming cable, pushed <b>all the way</b> into the radio's jack.</li>
-      <li>A charged battery.</li>
-      <li>Nothing else using the cable: close CHIRP, terminals and other programming tools.</li>
-    </ul>
-    <p>Click <b>Connect cable</b> at the top and pick the cable's port (Windows: <code>COM3</code> or similar, macOS:
-      <code>usbserial</code>). The page asks for the port once and keeps it until you close the tab.</p>
-    <p class="small muted">Every step below says which state the radio has to be in: on at its main screen, or in flash mode.
-      Each step talks to the radio on its own and restarts it when it's done.</p>
+  <div class="block">
+    <h3>Get the cable working</h3>
+    <p>Push the Baofeng programming cable <b>all the way</b> into the radio. Close CHIRP and any other program that uses it, then
+      press <b>Connect cable</b> at the top.</p>
+    <div class="row"><label for="osSel">Help for</label><select id="osSel"><option value="windows">Windows</option><option value="mac">macOS</option>
+      <option value="linux">Linux</option><option value="chromeos">ChromeOS</option></select></div>
+    <div id="osHelp"></div>
   </div>
+  <div class="row"><button class="main" data-go="backup">Next: back up</button></div>
 </section>
 
-<!-- 2. BACKUP -->
 <section class="page" id="page-backup">
-  <div class="card">
-    <h2>Stock radio (before the first flash)</h2>
-    <p>Saves the stock channels and settings to <code>factory_memory.img</code>. Keep the file: there's no way back to the
-      stock firmware, and this is the only copy of the radio's original setup.</p>
-    <p class="small muted">Radio: <b>on, at its main screen</b>. This only reads.</p>
-    <div class="row"><button id="stockBackupBtn" class="primary needs-port">Read stock radio</button></div>
-    <div class="status" id="stockBackupStatus"></div>
-    <progress id="stockBackupProg" class="hidden" max="1" value="0"></progress>
+  <h2>Back up the radio</h2>
+  <p class="lead">This only reads. Keep the file somewhere safe: flash mode can't read the radio, so this is the only chance to save
+    what's on it.</p>
+  <div class="block">
+    <h3>What's on the radio now?</h3>
+    <div class="pick"><label><input type="radio" name="kind" value="stock"> Stock Baofeng firmware</label>
+      <label><input type="radio" name="kind" value="kestrel"> Kestrel</label></div>
+    <p id="backupWhat"></p>
+    <div class="row"><button id="backupBtn" class="main">Back up radio</button></div>
+    <div class="note" id="backupNote"></div>
   </div>
-  <div class="card">
-    <h2>Radio already running Kestrel</h2>
-    <p>Saves every channel, the VFOs, the settings and the list of installed apps to one <code>.zip</code>, with the channels
-      also as a CHIRP CSV you can open in a spreadsheet.</p>
-    <p class="small muted">Radio: <b>on, at its main screen</b> (not in a menu or app). This only reads.</p>
-    <div class="row"><button id="kBackupBtn" class="primary needs-port">Back up radio</button></div>
-    <div class="status" id="kBackupStatus"></div>
-    <progress id="kBackupProg" class="hidden" max="1" value="0"></progress>
-  </div>
+  <div class="row"><button data-go="firmware">Next: firmware</button></div>
 </section>
 
-<!-- 3. FIRMWARE -->
 <section class="page" id="page-firmware">
-  <div class="card">
-    <h2>1. Choose the firmware</h2>
-    <div class="choice">
-      <label><input type="radio" name="fwSrc" value="github" checked>Kestrel <span class="relTag"></span> from GitHub</label>
-      <label><input type="radio" name="fwSrc" value="file">A <code>.BF</code> file on this computer</label>
-    </div>
-    <div class="row" id="fwGithubRow"><button id="fwFetchBtn">Download firmware</button></div>
-    <div class="row hidden" id="fwFileRow"><input type="file" id="fwFile" accept=".BF,.bf"></div>
-    <div id="fwInfo" class="status"></div>
+  <h2>Flash the firmware</h2>
+  <p class="lead">Writing takes about ten seconds. If it's interrupted, the radio can be flashed again: the part that does the
+    flashing is never overwritten.</p>
+  <div class="block">
+    <h3>Choose the firmware</h3>
+    <div class="pick"><label><input type="radio" name="fwSrc" value="github" checked> <span>Kestrel <span class="relTag"></span> from GitHub</span></label>
+      <label><input type="radio" name="fwSrc" value="file"> <span>A <code>.BF</code> file on this computer</span></label></div>
+    <div class="row" id="fwGithub"><button id="fwFetchBtn">Download firmware</button></div>
+    <div class="row hidden" id="fwPick"><input type="file" id="fwFile" accept=".BF,.bf" aria-label="Firmware file"></div>
+    <div class="note" id="fwNote"></div>
   </div>
-  <div class="card">
-    <h2>2. Put the radio in flash mode</h2>
-    <ol>
-      <li>Turn the radio <b>off</b>.</li>
-      <li>Hold <b>both small side buttons</b> next to PTT (not PTT itself).</li>
-      <li>Turn the radio <b>on</b>. The screen stays <b>black</b>: that's flash mode. Let go.</li>
-    </ol>
-    <div class="row"><button id="probeBtn" class="needs-port">Check flash mode</button><span class="small muted">Sends one handshake, writes nothing.</span></div>
-    <div class="status" id="probeStatus"></div>
+  <div class="block">
+    <h3>Put the radio in flash mode</h3>
+    <ol><li>Turn the radio off.</li><li>Hold <b>both small side buttons</b> next to PTT, but not PTT itself.</li>
+      <li>Turn the radio on. The screen stays black. Let go.</li></ol>
+    <div class="row"><button id="probeBtn">Check flash mode</button><span class="soft small">Asks the radio if it's ready. Writes nothing.</span></div>
   </div>
-  <div class="card">
-    <h2>3. Flash</h2>
-    <p>Takes about a minute. Don't touch the radio or the cable until it says it's done. The bootloader and the radio's
-      calibration are never written.</p>
-    <label class="row"><input type="checkbox" id="fwAck"> My radio's ID screen matches step 1, and I have a backup from step 2.</label>
-    <div class="row"><button id="flashBtn" class="danger needs-port" disabled>Flash firmware</button></div>
-    <div class="status" id="flashStatus"></div>
-    <progress id="flashProg" class="hidden" max="1" value="0"></progress>
+  <div class="block">
+    <h3>Before you flash</h3>
+    <ul class="checks">
+      <li><span class="mark" id="ckCable"></span><span>The cable is connected</span></li>
+      <li><span class="mark" id="ckFile"></span><span>The firmware file is checked</span></li>
+      <li><label class="tick"><input type="checkbox" id="ackId"> The hardware screen matched step 1</label></li>
+      <li><label class="tick"><input type="checkbox" id="ackBackup"> I have a backup, or don't need one</label></li>
+      <li><label class="tick"><input type="checkbox" id="ackPower"> The radio's battery is charged, and a laptop is plugged in</label></li>
+    </ul>
+    <div class="row"><button id="flashBtn" class="main" disabled>Flash firmware</button><span id="flashWhy" class="soft small"></span></div>
   </div>
+  <div class="row"><button data-go="apps">Next: apps</button></div>
 </section>
 
-<!-- 4. APPS -->
 <section class="page" id="page-apps">
-  <div class="card">
-    <h2>Install apps</h2>
-    <p>The firmware opens apps from 16 slots (9 on v1.0.x firmware). A new firmware doesn't touch the apps, so update them
-      after flashing.</p>
-    <div class="choice">
-      <label><input type="radio" name="appSrc" value="github" checked>Kestrel <span class="relTag"></span> apps from GitHub</label>
-      <label><input type="radio" name="appSrc" value="file"><code>apps.zip</code> or <code>.app</code> files</label>
-    </div>
-    <div class="row" id="appGithubRow"><button id="appFetchBtn">Download apps</button></div>
-    <div class="row hidden" id="appFileRow"><input type="file" id="appFile" accept=".zip,.app" multiple>
-      <span class="small muted">App files are named <code>N-name.app</code>; N is the slot.</span></div>
-    <div class="status" id="appLoadStatus"></div>
+  <h2>Install the apps</h2>
+  <p class="lead">Flashing doesn't touch the apps, so install or update them afterwards. Each app is read back and checked. One that's
+    interrupted shows as Empty on the radio and never runs half-written.</p>
+  <div class="block">
+    <h3>Choose the apps</h3>
+    <div class="pick"><label><input type="radio" name="appSrc" value="github" checked> <span>Kestrel <span class="relTag"></span> from GitHub</span></label>
+      <label><input type="radio" name="appSrc" value="file"> <span><code>apps.zip</code> or <code>.app</code> files on this computer</span></label></div>
+    <div class="row" id="appGithub"><button id="appFetchBtn">Download apps</button></div>
+    <div class="row hidden" id="appPick"><input type="file" id="appFile" accept=".zip,.app" multiple aria-label="App files"></div>
+    <div class="note" id="appNote"></div>
   </div>
-  <div class="card">
-    <div class="row"><button id="appReadBtn" class="needs-port">Read what's installed</button>
-      <span class="small muted">Radio on, at its main screen. Restarts the radio.</span></div>
-    <div class="scroll"><table id="appTable"><thead><tr><th></th><th>App</th><th>On the radio</th><th>New</th><th></th></tr></thead><tbody></tbody></table></div>
-    <div class="row">
-      <button id="appAllBtn">Select all</button><button id="appNoneBtn">Select none</button><button id="appChangedBtn">Only changed</button>
-      <span style="flex:1"></span>
-      <button id="appInstallBtn" class="primary needs-port" disabled>Install selected</button>
-    </div>
-    <div class="status" id="appStatus"></div>
-    <progress id="appProg" class="hidden" max="1" value="0"></progress>
+  <div class="block">
+    <h3>Install</h3>
+    <div class="row"><button id="appReadBtn">See what's installed</button><button id="appAllBtn">Select all</button><button id="appNoneBtn">Select none</button></div>
+    <div class="table"><table id="appTable"><thead><tr><th></th><th>App</th><th>On the radio</th><th>New file</th></tr></thead><tbody></tbody></table></div>
+    <div class="row"><button id="appInstallBtn" class="main" disabled>Install apps</button></div>
   </div>
 </section>
 
-<!-- 5. CHANNELS -->
 <section class="page" id="page-channels">
-  <div class="card">
-    <h2>Channels from a CHIRP CSV</h2>
-    <p>CHIRP can't talk to a flashed radio, but you can still edit channels in CHIRP (or a spreadsheet), export them as CSV
-      and write them here. A backup from step 2 restores the exact channels, bands included.</p>
-    <div class="row"><input type="file" id="chFile" accept=".csv,.bin,.zip">
-      <span class="small muted">CHIRP <code>.csv</code>, <code>radio_channels.bin</code> or a backup <code>.zip</code></span></div>
-    <div class="status" id="chLoadStatus"></div>
+  <h2>Load or save channels</h2>
+  <p class="lead">CHIRP can't talk to a Kestrel radio. Edit the channels in CHIRP, export them as CSV and write them here.</p>
+  <div class="block">
+    <h3>Write channels to the radio</h3>
+    <p>Pick a CHIRP <code>.csv</code>, or a backup <code>.zip</code> or <code>radio_channels.bin</code>. The file replaces the whole channel list.
+      The old list is kept in this browser until the next write, so you can put it back.</p>
+    <div class="row"><input type="file" id="chFile" accept=".csv,.bin,.zip" aria-label="Channel file"></div>
+    <div class="note" id="chNote"></div>
     <div id="chPreview" class="hidden">
-      <div class="scroll"><table id="chTable"><thead><tr><th>#</th><th>Name</th><th>RX MHz</th><th>TX</th><th>Tones (TX / RX)</th><th>Mode</th><th>Power</th><th>Scan</th></tr></thead><tbody></tbody></table></div>
-      <div id="chNotes" class="small muted"></div>
-      <div class="row"><button id="chWriteBtn" class="danger needs-port">Write to radio</button>
-        <span class="small muted">Replaces the <b>whole</b> channel list. Radio on, at its main screen.</span></div>
+      <div class="table tall"><table id="chTable"><thead><tr><th>#</th><th>Name</th><th>Receive MHz</th><th>Transmit MHz</th><th>Tone out / in</th><th>Mode</th><th>Power</th><th>Scan</th></tr></thead><tbody></tbody></table></div>
+      <div class="row"><button id="chWriteBtn" class="main">Write channels</button></div>
     </div>
-    <div class="status" id="chStatus"></div>
-    <progress id="chProg" class="hidden" max="1" value="0"></progress>
+    <div class="row hidden" id="chOldRow"><button id="chOldLoad">Load the old list</button><button id="chOldSave">Save the old list</button></div>
   </div>
-  <div class="card">
-    <h2>Save the radio's channels as CSV</h2>
-    <p>Reads the channel list and saves it in CHIRP's CSV layout. Radio on, at its main screen. Only reads.</p>
-    <div class="row"><button id="chExportBtn" class="needs-port">Read channels</button></div>
-    <div class="status" id="chExportStatus"></div>
-    <progress id="chExportProg" class="hidden" max="1" value="0"></progress>
+  <div class="block">
+    <h3>Save the radio's channels</h3>
+    <p>Reads the list and saves it as a CSV that CHIRP can open.</p>
+    <div class="row"><button id="chExportBtn">Save channels as CSV</button></div>
   </div>
 </section>
 
-<!-- 6. SETTINGS -->
-<section class="page" id="page-settings">
-  <div class="card">
-    <h2>Screen brightness</h2>
-    <p>Same as Settings → Display → Brightness on the radio. Use it to bring back a screen that was set too dark to read.</p>
-    <div class="row"><select id="brightSel"><option value="0">100 %</option><option value="1">50 %</option><option value="2">25 %</option><option value="3">10 %</option></select>
-      <button id="brightBtn" class="needs-port">Set brightness</button></div>
-    <div class="status" id="brightStatus"></div>
-  </div>
-  <div class="card">
-    <h2>Command-line tools</h2>
-    <p class="small">Everything here can also be done with the Python tools in the repository's <code>tools</code> folder: see
-      <a href="https://github.com/polystirenman/UV-5RM-Kestrel/blob/main/docs/INSTALL.md">INSTALL.md</a>.</p>
-  </div>
+<section class="page" id="page-screen">
+  <h2>Set the screen brightness</h2>
+  <p class="lead">For a screen that was set too dark to read. Needs Kestrel 1.1 or later.</p>
+  <div class="block"><div class="row" style="margin-top:0"><label for="brightSel">Brightness</label>
+    <select id="brightSel"><option value="0">100 %</option><option value="1">50 %</option><option value="2">25 %</option><option value="3">10 %</option></select>
+    <button id="brightBtn" class="main">Set brightness</button></div></div>
 </section>
 </main>
+</div>
+<footer><div class="wrap">
+  <details><summary>Log</summary><pre id="log"></pre><button id="logCopy">Copy log</button></details>
+  <p class="small soft">If something goes wrong, copy the log into a <a href="https://github.com/polystirenman/UV-5RM-Kestrel/issues" target="_blank" rel="noopener">GitHub issue</a>.
+    The same jobs can be done with the <a href="https://github.com/polystirenman/UV-5RM-Kestrel/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">Python tools</a>.</p>
+</div></footer>
 
-<dialog id="confirmDlg">
-  <h2 id="confirmTitle"></h2>
-  <div id="confirmBody"></div>
-  <div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button id="confirmYes" class="danger"></button></div>
+<dialog id="job" closedby="none" aria-labelledby="jobTitle">
+  <div class="top"><h2 id="jobTitle"></h2><p id="jobStep" role="status"></p>
+    <div id="jobMeter" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><div></div></div></div>
+  <div id="jobBody"></div>
+  <div id="jobActions"></div>
 </dialog>
-
-<details class="log"><summary>Log</summary><pre id="log"></pre></details>
 
 <script>
 "use strict";
-// ---------------------------------------------------------------------------------------------
 // Release this page installs from GitHub. Update with each release (tag + release/SHA256SUMS).
 const RELEASE = {
   tag: "v1.1.1",
@@ -302,21 +343,31 @@ const RELEASE_BASE = (SIM && new URLSearchParams(location.search).get("base")) |
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const enc = s => new TextEncoder().encode(s);
-const hex = (u8, n = u8.length) => Array.from(u8.subarray(0, n), b => b.toString(16).padStart(2, "0")).join("");
+const NONE = new Uint8Array(0);
+const hex = u8 => Array.from(u8, b => b.toString(16).padStart(2, "0")).join("");
 function log(msg) { const el = $("log"); el.textContent += new Date().toTimeString().slice(0, 8) + "  " + msg + "\n"; el.scrollTop = el.scrollHeight; }
-function setStatus(id, msg, kind = "") { const el = $(id); el.className = "status " + kind; el.innerHTML = msg; }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
-function concat(parts) { const n = parts.reduce((a, p) => a + p.length, 0); const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; }
+function concat(parts) { const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; }
 function sameBytes(a, b) { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
 async function sha256(u8) { return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", u8))); }
 function saveFile(name, data, type = "application/octet-stream") {
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-function stamp() { const d = new Date(); const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; }
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; }
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// Browser storage can be blocked: everything kept there is a safety extra, never required.
+const KEY = SIM ? "kestrel.sim." : "kestrel.";
+const store = {
+  get(k) { try { return localStorage.getItem(KEY + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(KEY + k, v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(KEY + k); } catch (e) { /* nothing to do */ } },
+};
+const toB64 = u8 => { let s = ""; for (const b of u8) s += String.fromCharCode(b); return btoa(s); };
+const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-// CRC-16/XMODEM, as every tool and both radio protocols use.
+// CRC-16/XMODEM, as both radio protocols use.
 function crc16(data) {
   let crc = 0;
   for (const b of data) { crc ^= b << 8; for (let i = 0; i < 8; i++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF; }
@@ -375,15 +426,27 @@ function makeZip(files) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Errors. `help` is HTML that says what to do next.
+class RadioError extends Error { constructor(msg, help = "") { super(msg); this.help = help; } }
+class NoReply extends RadioError {}      // went quiet in the middle of a job: worth another session
+class NoAnswer extends RadioError {}     // never answered at all
+class LinkLost extends RadioError {
+  constructor() { super("The cable connection was lost.", "<p>Plug the cable back in at both ends, then try again.</p>"); }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Serial link: a receive buffer fed by the port (or the simulator), with timed reads.
 class Link {
-  constructor() { this.buf = []; this.waiters = []; this.closed = false; }
-  feed(u8) { for (const b of u8) this.buf.push(b); const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
+  constructor() { this.buf = []; this.waiters = []; this.dead = false; }
+  wake() { const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
+  feed(u8) { for (const b of u8) this.buf.push(b); this.wake(); }
+  die() { if (this.dead) return; this.dead = true; log("cable connection lost"); this.wake(); renderPort(); }
   clear() { this.buf.length = 0; }
-  // Up to n bytes, waiting at most ms for them (like a pyserial read with a timeout).
+  // Up to n bytes, waiting at most ms for them. Throws at once if the cable goes away.
   async take(n, ms) {
     const end = performance.now() + ms;
     while (this.buf.length < n) {
+      if (this.dead) throw new LinkLost();
       const left = end - performance.now();
       if (left <= 0) break;
       await new Promise(r => { const t = setTimeout(r, left); this.waiters.push(() => { clearTimeout(t); r(); }); });
@@ -394,105 +457,176 @@ class Link {
 class SerialLink extends Link {
   static async open(port) {
     const l = new SerialLink();
-    l.port = port;
-    await port.open({ baudRate: 115200, bufferSize: 65536 });
-    try { await port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch (e) { /* some adapters don't have them */ }
-    l.reader = port.readable.getReader();
-    l.loop = (async () => {
-      try { for (;;) { const { value, done } = await l.reader.read(); if (done) break; if (value) l.feed(value); } }
-      catch (e) { log("serial read stopped: " + e.message); }
-      l.closed = true;
-    })();
+    l.port = port; l.info = port.getInfo();
+    await port.open({ baudRate: 115200, bufferSize: 8192 });
+    try { await port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch (e) { log("this adapter has no DTR/RTS"); }
+    l.loop = l.pump();
     return l;
   }
-  async write(u8) { const w = this.port.writable.getWriter(); try { await w.write(u8); } finally { w.releaseLock(); } }
-  async close() { try { await this.reader.cancel(); } catch (e) {} try { this.reader.releaseLock(); } catch (e) {} try { await this.port.close(); } catch (e) {} }
+  // A framing, break or overrun error (a radio being switched on does that) ends the stream, not the port:
+  // port.readable then holds a fresh stream. It's null only when the device is gone.
+  async pump() {
+    while (this.port.readable && !this.closing) {
+      this.reader = this.port.readable.getReader();
+      try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; if (value) this.feed(value); } }
+      catch (e) { log(`serial line: ${e.name}`); }
+      finally { this.reader.releaseLock(); }
+    }
+    if (!this.closing) this.die();
+  }
+  async write(u8) {
+    if (this.dead || !this.port.writable) { this.die(); throw new LinkLost(); }
+    const w = this.port.writable.getWriter();
+    let t;
+    try { await Promise.race([w.write(u8), new Promise((_, no) => { t = setTimeout(() => no(new Error("write stalled")), 6000); })]); }
+    catch (e) { log(`serial write: ${e.message}`); this.die(); throw new LinkLost(); }
+    finally { clearTimeout(t); w.releaseLock(); }
+  }
+  async close() {
+    this.closing = true;
+    try { await this.reader.cancel(); } catch (e) { /* already gone */ }
+    try { await this.loop; } catch (e) { /* already gone */ }
+    try { await this.port.close(); } catch (e) { /* already gone */ }
+  }
 }
-
-let link = null, busy = false;
-class RadioError extends Error {}
+let link = null;
 
 // ---------------------------------------------------------------------------------------------
 // Kestrel programming port (radio on at its main screen). Same frames as tools/cps_tool.py.
+// The radio leaves programming mode by restarting: on END, or after 2 s without a byte. So replies are waited
+// for less than that, and a lost session is reopened only after a quiet spell long enough for the restart.
 const CPS = { HEADER: 0xA6, ACK: 0x06, READ: 0x52, WRITE: 0x57, END: 0x45, APP_ERASE: 0x41, APP_WRITE: 0x61, READ_RAW: 0x44, ERR: 0xEE };
 const SETTINGS_ADDR = 0x9000, SETTINGS_BYTES = 168, VFO_ADDR = 0x8000, BRIGHTNESS_AT = 55;
 const CH_RECORD = 32, CH_SLOTS = 1016, CH_SECTOR = 128;
 const SLOT_SIZE = 0x8000, SLOT_COUNT = 16, APP_CHUNK = 512;
 const slotAddr = s => s < 9 ? 0x14C000 + s * SLOT_SIZE : 0x1B0000 + (s - 9) * SLOT_SIZE;
 const ERRCODES = { 1: "bad checksum", 2: "address not accepted", 3: "bad length" };
+const MAIN_SCREEN_HELP = `<ul><li>Turn the radio on and leave it at its main screen, not in a menu or an app.</li>
+  <li>Push the cable all the way into the radio.</li><li>Still nothing? Turn the radio off and on, then try again.</li></ul>`;
 
 class Cps {
   constructor(l) { this.l = l; }
   async open() {
-    for (let i = 0; i < 5; i++) {
-      this.l.clear();
-      await this.l.write(enc("PROGRAMBF-5RH"));
-      const r = await this.l.take(1, 1000);
-      if (r[0] === CPS.ACK) { log("Kestrel programming port answered"); return; }
+    for (const [tries, quiet] of [[3, 3000], [5, 0]]) {
+      for (let i = 0; i < tries; i++) {
+        this.l.clear();
+        await this.l.write(enc("PROGRAMBF-5RH"));
+        if ((await this.l.take(1, 1000))[0] === CPS.ACK) { log("programming port answered"); return; }
+      }
+      if (quiet) await sleep(quiet); // it may still be starting, or stuck in an old session that has to time out
     }
-    throw new RadioError("No answer. Is the radio on at its main screen (not in a menu or app), with the cable pushed all the way in? If it's still on stock firmware, flash it first.");
+    throw new NoAnswer("The radio didn't answer.", MAIN_SCREEN_HELP + "<p>If the radio still has the stock firmware, flash Kestrel first.</p>");
   }
   async recv(ms) {
     const end = performance.now() + ms, left = () => Math.max(0, end - performance.now());
     for (;;) { const b = await this.l.take(1, left()); if (!b.length) return null; if (b[0] === CPS.HEADER) break; }
     const head = await this.l.take(5, left()); if (head.length < 5) return null;
-    const len = head[3] << 8 | head[4];
+    const len = head[3] << 8 | head[4]; if (len > 512) return null;
     const data = await this.l.take(len, left()); if (data.length < len) return null;
     const tail = await this.l.take(2, left()); if (tail.length < 2) return null;
     if ((tail[0] << 8 | tail[1]) !== crc16(concat([head, data]))) return null;
     return { cmd: head[0], addr: head[1] << 8 | head[2], data };
   }
-  async send(cmd, addr, data = new Uint8Array(0), ms = 2000) {
+  async send(cmd, addr, data = NONE, { ms = 900, tries = 6 } = {}) {
     const body = concat([Uint8Array.of(cmd, addr >> 8, addr & 0xFF, data.length >> 8, data.length & 0xFF), data]);
     const c = crc16(body), frame = concat([Uint8Array.of(CPS.HEADER), body, Uint8Array.of(c >> 8, c & 0xFF)]);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < tries; i++) {
       this.l.clear();
       await this.l.write(frame);
-      const r = await this.recv(ms);
-      if (!r) continue;
-      if (r.cmd === CPS.ERR) { const e = new RadioError(`radio refused command 0x${cmd.toString(16)} at 0x${addr.toString(16)}: ${ERRCODES[r.data[0]] || r.data[0]}`); e.code = r.data[0]; e.cmd = cmd; throw e; }
-      return r;
+      const end = performance.now() + ms;
+      for (;;) {
+        const r = await this.recv(end - performance.now());
+        if (!r) break;
+        if (r.cmd === CPS.ERR) {
+          if (r.data[0] === 1) break; // the radio saw a damaged frame: send it again
+          if (r.addr !== addr) continue;
+          const e = new RadioError(`The radio refused a request (0x${cmd.toString(16)} at 0x${addr.toString(16)}: ${ERRCODES[r.data[0]] || r.data[0]}).`);
+          e.code = r.data[0]; throw e;
+        }
+        if (r.cmd === cmd && r.addr === addr) return r; // anything else is a late reply to an earlier try
+      }
+      log(`resending 0x${cmd.toString(16)} at 0x${addr.toString(16)}`);
     }
-    throw new RadioError(`no reply to command 0x${cmd.toString(16)} at 0x${addr.toString(16)}. Check the cable and try again.`);
+    throw new NoReply("The radio stopped answering.", MAIN_SCREEN_HELP);
   }
-  async end() { try { await this.send(CPS.END, 0, undefined, 1000); } catch (e) { /* the radio restarts on its own after 2 s */ } log("radio restarting"); }
-  async readRaw(addr, n) { const out = []; let got = 0; while (got < n) { const d = (await this.send(CPS.READ_RAW, (addr + got) / 64)).data; out.push(d); got += d.length; } return concat(out).subarray(0, n); }
-  async readChannels(onProgress) {
+  async end() { try { await this.send(CPS.END, 0, NONE, { ms: 600, tries: 1 }); } catch (e) { /* it restarts by itself after 2 s */ } }
+  async readRaw(addr, n) { const out = []; let got = 0; while (got < n) { const d = (await this.send(CPS.READ_RAW, (addr + got) / 64)).data; if (d.length !== 64) throw new NoReply("The radio sent a short answer."); out.push(d); got += 64; } return concat(out).subarray(0, n); }
+  async readChannels(onProgress = () => {}) {
     const out = new Uint8Array(CH_SLOTS * CH_RECORD);
     for (let n = 0; n < CH_SLOTS; n++) {
       const d = (await this.send(CPS.READ, n * CH_RECORD)).data;
-      if (d.length !== CH_RECORD) throw new RadioError(`channel ${n + 1}: ${d.length} bytes`);
+      if (d.length !== CH_RECORD) throw new RadioError(`Channel ${n + 1} came back with the wrong size.`);
       out.set(d, n * CH_RECORD);
-      if (onProgress && n % 16 === 0) onProgress(n / CH_SLOTS);
+      if (n % 16 === 0) onProgress(n / CH_SLOTS);
     }
     return out;
   }
-  async readSettings() { const d = (await this.send(CPS.READ, SETTINGS_ADDR)).data; if (d.length !== SETTINGS_BYTES) throw new RadioError("settings record has the wrong size"); return d; }
-  async appNames(count = SLOT_COUNT) {
-    const names = [];
-    for (let s = 0; s < count; s++) names.push(appHeader(await this.readRaw(slotAddr(s), 64)));
-    return names;
+  async readSettings() {
+    const d = (await this.send(CPS.READ, SETTINGS_ADDR)).data;
+    if (d.length !== SETTINGS_BYTES) throw new RadioError("The settings have a different size than this page knows.", "<p>Nothing was changed. This firmware may be older or newer than the page.</p>");
+    return d;
   }
 }
-// Runs fn with an open programming session and always ends it (which restarts the radio).
-async function withCps(fn) {
-  const c = new Cps(link);
-  await c.open();
-  try { return await fn(c); } finally { await c.end(); }
+async function session(fn) { const c = new Cps(link); await c.open(); try { return await fn(c); } finally { await c.end(); } }
+// The same, but a radio that goes quiet partway gets up to two more sessions. fn has to be safe to run again.
+async function sessions(ctx, fn) {
+  for (let i = 1; ; i++) {
+    try { return await session(fn); }
+    catch (e) {
+      if (!(e instanceof NoReply) || i === 3) throw e;
+      log(`session ${i} broke off: ${e.message}`);
+      ctx.step("The radio went quiet. Trying again."); await sleep(3500);
+    }
+  }
 }
-function appHeader(head) {
-  if (head[0] !== 0x4F || head[1] !== 0x56 || head[2] !== 0x4C || head[3] !== 0x31) return null; // "OVL1"
+
+// ---------------------------------------------------------------------------------------------
+// App files: 28-byte header, then up to 4 segment entries of 20 bytes, each with the CRC-32 the radio checks.
+const APP_ABI = 0xDEC616E9; // the app interface Kestrel firmware accepts
+function appName(head) {
+  if (String.fromCharCode(...head.subarray(0, 4)) !== "OVL1") return null;
   let s = ""; for (let i = 12; i < 28 && head[i]; i++) s += String.fromCharCode(head[i]);
   return s;
+}
+function parseApp(d) {
+  if (d.length < 108 || appName(d) === null) throw new Error("not an app file");
+  if (d.length > SLOT_SIZE) throw new Error("too big for an app slot");
+  const dv = new DataView(d.buffer, d.byteOffset, d.byteLength), n = d[8];
+  if (dv.getUint32(4, true) !== APP_ABI) throw new Error("made for a different firmware");
+  if (n < 1 || n > 4) throw new Error("damaged file");
+  for (let i = 0; i < n; i++) {
+    const at = 28 + 20 * i, off = dv.getUint32(at, true), size = dv.getUint32(at + 4, true);
+    if (off + size > d.length || crc32(d.subarray(off, off + size)) !== dv.getUint32(at + 16, true)) throw new Error("damaged file, download it again");
+  }
+  return appName(d);
+}
+// The first 512 bytes hold the header, and go in last: until they do, the radio shows the slot as Empty, so an
+// install that breaks off can't leave a half-written app that looks whole.
+async function installApp(c, slot, data, onBytes) {
+  const base = slotAddr(slot), padded = new Uint8Array(Math.ceil(data.length / APP_CHUNK) * APP_CHUNK).fill(0xFF);
+  padded.set(data);
+  for (let attempt = 1; ; attempt++) {
+    let counted = 0; const count = n => { counted += n; onBytes(n); };
+    await c.send(CPS.APP_ERASE, slot, NONE, { ms: 6000, tries: 1 });
+    const chunk = async off => { await c.send(CPS.APP_WRITE, off, padded.subarray(off, off + APP_CHUNK)); count(APP_CHUNK); };
+    for (let off = APP_CHUNK; off < padded.length; off += APP_CHUNK) await chunk(off);
+    let good = sameBytes(await c.readRaw(base + APP_CHUNK, padded.length - APP_CHUNK), padded.subarray(APP_CHUNK));
+    if (good) { await chunk(0); good = sameBytes(await c.readRaw(base, APP_CHUNK), padded.subarray(0, APP_CHUNK)); }
+    if (good) return;
+    log(`slot ${slot}: read back differs, attempt ${attempt}`);
+    onBytes(-counted);
+    if (attempt === 3) { await c.send(CPS.APP_ERASE, slot, NONE, { ms: 6000, tries: 1 }); return false; }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Bootloader (flash mode). Same frames as tools/flash_bf.py and tools/bootloader_probe.py.
 const BOOT = { HEADER: 0xAA, FOOTER: 0xEF, HANDSHAKE: 0x01, UPDATE: 0x03, PACKAGES: 0x04, END: 0x45, ACK: 0x06, CHUNK: 1024 };
-const BOOT_ERR = { 0xE1: "handshake/command", 0xE2: "sequence or length", 0xE3: "flash write failed", 0xE5: "unknown command" };
+const BOOT_ERR = { 0xE1: "handshake", 0xE2: "sequence or length", 0xE3: "memory write failed", 0xE5: "unknown command" };
+const FLASH_MODE_HELP = `<ol><li>Turn the radio off.</li><li>Hold both small side buttons next to PTT.</li>
+  <li>Turn it on. The screen has to stay black.</li><li>Push the cable all the way in and try again.</li></ol>`;
 function bootFrame(cmd, args, data) {
-  const body = concat([Uint8Array.of(cmd, args, data.length >> 8, data.length & 0xFF), data]);
-  const c = crc16(body);
+  const body = concat([Uint8Array.of(cmd, args, data.length >> 8, data.length & 0xFF), data]), c = crc16(body);
   return concat([Uint8Array.of(BOOT.HEADER), body, Uint8Array.of(c >> 8, c & 0xFF, BOOT.FOOTER)]);
 }
 async function bootRecv(ms) {
@@ -502,38 +636,52 @@ async function bootRecv(ms) {
   const head = await link.take(4, left()); if (head.length < 4) return { kind: "timeout", heard };
   const n = head[2] << 8 | head[3];
   const rest = await link.take(n + 3, left()); if (rest.length < n + 3) return { kind: "timeout", heard };
-  const body = concat([head, rest.subarray(0, n)]);
-  if ((rest[n] << 8 | rest[n + 1]) !== crc16(body)) return { kind: "bad-crc", heard };
+  if ((rest[n] << 8 | rest[n + 1]) !== crc16(concat([head, rest.subarray(0, n)]))) return { kind: "bad checksum", heard };
   return { kind: "frame", cmd: head[0], args: head[1], heard };
 }
-async function bootSend(cmd, args, data, { retries = 5, tolerateSilence = false } = {}) {
-  let last = "no attempts", heard = false;
+// true: acknowledged. false: complete silence (only with silenceOk).
+async function bootSend(cmd, args, data, { tries = 5, silenceOk = false } = {}) {
   const frame = bootFrame(cmd, args, data);
-  for (let i = 0; i < retries; i++) {
+  let last = "", heard = false;
+  for (let i = 0; i < tries; i++) {
     link.clear();
     await link.write(frame);
     const r = await bootRecv(2000);
     heard = heard || r.heard;
-    if (r.kind === "frame") {
-      if (r.args === BOOT.ACK) return true;
-      const name = BOOT_ERR[r.cmd] || `code 0x${r.cmd.toString(16)}`;
-      if (r.cmd !== 0xE2) throw new RadioError(`bootloader refused command 0x${cmd.toString(16)}: ${name}`);
-      last = name;
-    } else last = r.kind;
+    if (r.kind === "frame" && r.args === BOOT.ACK) {
+      if (i) await sleep(300); // let a late reply to an earlier try arrive, so it can't pass for the next one's
+      return true;
+    }
+    last = r.kind === "frame" ? BOOT_ERR[r.cmd] || `code 0x${r.cmd.toString(16)}` : r.kind;
+    log(`bootloader, command 0x${cmd.toString(16)} (${args}): ${last}`);
+    if (r.kind === "frame" && r.cmd !== 0xE2) throw new RadioError(`The bootloader reported an error: ${last}.`);
   }
-  if (tolerateSilence && !heard) return false;
-  throw new RadioError(`bootloader: command 0x${cmd.toString(16)} failed after ${retries} tries (${last})`);
+  if (silenceOk && !heard) return false;
+  throw new NoReply(`The bootloader didn't confirm a step (${last}).`);
+}
+async function bootHello() {
+  if (!await bootSend(BOOT.HANDSHAKE, 0, enc("BOOTLOADER"), { tries: 3, silenceOk: true })) throw new NoAnswer("The radio isn't in flash mode.", FLASH_MODE_HELP);
 }
 
-// .BF file: 16-byte header (count, image length, data length; big endian), then the image.
+// .BF file: 16-byte header (parts, image length, data length; big endian), then the image, lightly scrambled.
+// Unscrambling it (as tools/wrap_bf.py does) shows whether it really is Kestrel firmware for this chip.
+function unscramble(img) {
+  const out = img.slice(), n = Math.ceil(img.length / 1024), keys = [null, enc("KDHT"), enc("RBGI")];
+  for (let p = 2; p < n - 2; p++) {
+    const key = keys[p % 3]; if (!key) continue;
+    for (let i = p * 1024; i < (p + 1) * 1024; i++) { const k = key[i % 4], x = img[i]; if (x !== 0 && x !== 255 && x !== k && x !== (k ^ 255)) out[i] = x ^ k; }
+  }
+  return out;
+}
 function parseBF(u8) {
-  if (u8.length < 24) throw new Error("file too short to be firmware");
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  const count = u8[0], lenFw = dv.getUint32(1), lenData = dv.getUint32(5);
-  if (count !== 1 || lenData !== 0 || u8.length !== 16 + lenFw || lenFw === 0 || lenFw > 0xF000) throw new Error("this isn't a one-part .BF firmware file for this radio");
-  const region = u8.subarray(16);
-  if (region[3] !== 0x20 || region[7] !== 0x08) throw new Error("the image inside doesn't look like radio firmware");
-  return { region, packages: Math.ceil(lenFw / BOOT.CHUNK) };
+  if (u8.length < 4112 || u8[0] !== 1 || dv.getUint32(5) !== 0 || u8.length !== 16 + dv.getUint32(1)) throw new Error("This isn't a complete UV-5RM firmware file. Download it again.");
+  const image = u8.slice(16);
+  if (image.length > 0xF000) throw new Error("This firmware is too big for the radio.");
+  const plain = unscramble(image), pv = new DataView(plain.buffer), sp = pv.getUint32(0, true), start = pv.getUint32(4, true);
+  if (!(sp > 0x20000000 && sp <= 0x20004000 && start > 0x08001000 && start < 0x08010000 && start & 1)) throw new Error("This firmware is for a different radio.");
+  if (!new TextDecoder("latin1").decode(plain).includes("PROGRAMBF-5RH")) throw new Error("This isn't Kestrel firmware, so this page won't flash it.");
+  return { image, packages: Math.ceil(image.length / BOOT.CHUNK) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -554,6 +702,26 @@ function stockCrypt(buf) {
   return out;
 }
 const printable = u8 => Array.from(u8, c => c >= 32 && c < 127 ? String.fromCharCode(c) : ".").join("");
+async function readStock(ctx) {
+  let ok = false;
+  for (let i = 0; i < 4 && !ok; i++) { link.clear(); await link.write(STOCK.IDENT); ok = (await link.take(1, 700))[0] === 0x06; if (!ok) await sleep(400); }
+  if (!ok) throw new NoAnswer("The radio didn't answer as stock firmware.", MAIN_SCREEN_HELP + "<p>If it already runs Kestrel, choose <b>Kestrel</b> on the Back up page.</p>");
+  for (const [magic, n] of STOCK.MAGICS) { await link.write(magic); log(`stock radio: ${printable(await link.take(n, 700))}`); }
+  // These replies carry no checksum, so every block is read twice and has to match.
+  const block = async addr => {
+    for (let i = 0; i < 3; i++) { link.clear(); await link.write(Uint8Array.of(0x52, addr >> 8, addr & 0xFF, STOCK.BLOCK)); const d = await link.take(STOCK.BLOCK + 4, 700); if (d.length === STOCK.BLOCK + 4) return d.subarray(4); }
+    throw new NoReply("The radio stopped answering.", "<p>Turn the radio off and on, check the cable, then try again.</p>");
+  };
+  const total = STOCK.RANGES.reduce((a, [, s]) => a + s, 0), parts = []; let done = 0;
+  for (const [start, size] of STOCK.RANGES) for (let addr = start; addr < start + size; addr += STOCK.BLOCK) {
+    let a = await block(addr), b = await block(addr);
+    for (let i = 0; !sameBytes(a, b); i++) { if (i === 4) throw new RadioError("The radio's memory reads differently each time.", "<p>The cable connection is unreliable. Push it all the way in and try again.</p>"); log(`block 0x${addr.toString(16)} differs, reading again`); a = b; b = await block(addr); }
+    parts.push(stockCrypt(b)); done += STOCK.BLOCK; ctx.progress(done / total);
+  }
+  const img = concat(parts);
+  if (img.every(b => b === 0xFF) || img.every(b => b === 0)) throw new RadioError("The radio returned only blank memory.", "<p>Don't rely on this backup. Turn the radio off and on and try again.</p>");
+  return img;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Channels: 32-byte records <-> CHIRP CSV. Same encoding as tools/csv2channels.py.
@@ -673,554 +841,593 @@ function recordsToCsv(table) {
   }
   return lines.join("\r\n") + "\r\n";
 }
+const channelAt = (t, i) => t.subarray(i * CH_RECORD, (i + 1) * CH_RECORD);
+function countChannels(t) { let n = 0; for (let i = 0; i < t.length; i += CH_RECORD) if (t[i] !== 0xFF) n++; return n; }
+// The radio keeps a channel's TX lock (byte 15 bit 7) when a write leaves the low half of its frequency the same.
+// Setting it here too means a retry after a broken write can't lose a lock.
+function keepLocks(want, old) {
+  const out = want.slice();
+  for (let i = 0; i < CH_SLOTS; i++) { const w = channelAt(out, i), o = channelAt(old, i); if (w[0] !== 0xFF && o[15] & 0x80 && o[0] === w[0] && o[1] === w[1] && !(o[0] === 0xFF && o[1] === 0xFF)) w[15] |= 0x80; }
+  return out;
+}
+// The first write to a 128-channel sector erases it, so every touched sector is written whole. Sectors that
+// already match are left alone.
+async function writeChannels(c, want, now, onProgress) {
+  const jobs = [];
+  for (let s = 0; s < CH_SLOTS; s += CH_SECTOR) {
+    const e = Math.min(CH_SLOTS, s + CH_SECTOR);
+    if (sameBytes(want.subarray(s * CH_RECORD, e * CH_RECORD), now.subarray(s * CH_RECORD, e * CH_RECORD))) continue;
+    const used = []; for (let i = s; i < e; i++) if (want[i * CH_RECORD] !== 0xFF) used.push(i);
+    jobs.push(...(used.length ? used : [s])); // an empty record still erases the sector
+  }
+  for (let k = 0; k < jobs.length; k++) { await c.send(CPS.WRITE, jobs[k] * CH_RECORD, channelAt(want, jobs[k])); onProgress((k + 1) / jobs.length); }
+}
 
 // ---------------------------------------------------------------------------------------------
-// UI plumbing
-function setBusy(v) {
-  busy = v;
-  document.querySelectorAll("button.needs-port").forEach(b => b.disabled = v || !link);
-  $("connectBtn").disabled = v; $("disconnectBtn").disabled = v;
-  updateFlashBtn(); updateAppButtons();
-}
-async function run(statusId, fn) {
-  if (busy) return;
-  if (!link) { setStatus(statusId, "Connect the cable first (button at the top).", "bad"); return; }
-  setBusy(true);
-  try { await fn(); }
-  catch (e) { log("ERROR: " + e.message); setStatus(statusId, esc(e.message), "bad"); }
-  finally { setBusy(false); }
-}
-function progress(id, frac) { const p = $(id); if (frac === null) { p.classList.add("hidden"); return; } p.classList.remove("hidden"); p.value = frac; }
-function confirmDialog(title, bodyHtml, yes) {
-  return new Promise(res => {
-    $("confirmTitle").textContent = title; $("confirmBody").innerHTML = bodyHtml; $("confirmYes").textContent = yes;
-    const d = $("confirmDlg");
-    const done = v => { d.close(); $("confirmYes").onclick = $("confirmNo").onclick = null; res(v); };
-    $("confirmYes").onclick = () => done(true); $("confirmNo").onclick = () => done(false); d.oncancel = () => done(false);
-    d.showModal();
-  });
-}
+// Cable and computer
+const ua = navigator.userAgentData ? navigator.userAgentData.platform : navigator.platform || "";
+const OS = /win/i.test(ua) ? "windows" : /mac/i.test(ua) ? "mac" : /cros|chrome ?os/i.test(ua + navigator.userAgent) ? "chromeos" : /linux/i.test(ua) ? "linux" : "windows";
+const OS_HELP = {
+  windows: `<ul><li>The cable shows up as a <code>COM</code> port, such as <code>USB-SERIAL CH340 (COM3)</code>.</li>
+    <li>Not in the list? Open Device Manager, then Ports. If the cable has a warning sign or is missing, install the driver for its chip: CH340 (from WCH), PL2303 (from Prolific) or FTDI.</li>
+    <li>If a Prolific cable says it's phased out or not supported, it needs an older PL2303 driver.</li>
+    <li>If the port won't open, another program has it. Close it, then unplug the cable and plug it back in.</li></ul>`,
+  mac: `<ul><li>The cable shows up with a name like <code>cu.usbserial-210</code> or <code>cu.wchusbserial210</code>. Recent macOS versions already have the drivers for common cables.</li>
+    <li>If a Mac laptop asks whether to allow the accessory, allow it. The setting is in System Settings, Privacy &amp; Security.</li>
+    <li>If the port won't open, another program has it. Close it, then unplug the cable and plug it back in.</li></ul>`,
+  linux: `<ul><li>The cable shows up as <code>ttyUSB0</code> or similar. The drivers are part of Linux.</li>
+    <li>If the port won't open, your user probably isn't allowed to use it. Run <code>sudo usermod -aG dialout $USER</code> (on Arch the group is <code>uucp</code>), then log out and back in.</li>
+    <li>If a CH340 cable disappears right after you plug it in, the Braille service <code>brltty</code> may have taken it. If you don't use a Braille display, remove that package.</li>
+    <li>A browser installed as a Snap or Flatpak may not see the cable. Use the browser's own .deb or .rpm package.</li></ul>`,
+  chromeos: `<ul><li>The cable shows up as a USB serial device. If nothing is listed, unplug the cable and plug it back in.</li>
+    <li>If ChromeOS offers to connect the cable to Linux or Android, decline, or the browser can't use it.</li></ul>`,
+};
+const OPEN_HELP = () => OS_HELP[OS];
+function showOsHelp() { $("osHelp").innerHTML = OS_HELP[$("osSel").value]; }
 
-document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
-  document.querySelectorAll("section.page").forEach(s => s.classList.toggle("active", s.id === "page-" + b.dataset.page));
-});
-document.querySelectorAll(".relTag").forEach(s => s.textContent = RELEASE.tag);
-
+function renderPort() {
+  const on = !!link && !link.dead, lost = !!link && link.dead;
+  $("port").className = on ? "on" : lost ? "lost" : "";
+  $("portText").textContent = on ? "Cable connected" : lost ? "Cable connection lost" : "Cable not connected";
+  $("connectBtn").textContent = lost ? "Reconnect cable" : "Connect cable";
+  $("connectBtn").classList.toggle("hidden", on); $("disconnectBtn").classList.toggle("hidden", !on);
+  renderFlash(); renderAppButtons();
+}
+async function openPort(port) {
+  for (let i = 0; ; i++) {
+    try { link = await SerialLink.open(port); break; }
+    catch (e) { if (i === 2 || e.name === "InvalidStateError") throw e; await sleep(500); } // Windows needs a moment after a replug
+  }
+  const i = link.info; log(`cable open (${i.usbVendorId ? "USB " + i.usbVendorId.toString(16) + ":" + i.usbProductId.toString(16) : "not USB"}, ${OS})`);
+}
+// Makes sure a cable is open; asks for a port only when needed. Returns false if there's none.
 async function connect() {
+  if (link && !link.dead) return true;
+  const before = link; link = null;
+  if (before && before.close) await before.close();
   try {
-    if (SIM) { link = new SimLink(); }
-    else {
-      const port = await navigator.serial.requestPort();
-      link = await SerialLink.open(port);
-      const info = port.getInfo();
-      log(`port open (USB ${info.usbVendorId ? info.usbVendorId.toString(16) + ":" + info.usbProductId.toString(16) : "unknown"})`);
+    if (SIM) { link = new SimLink(); renderPort(); return true; }
+    if (before) { // after a replug, the same cable can be reopened without asking
+      const again = (await navigator.serial.getPorts()).filter(p => { const i = p.getInfo(); return i.usbVendorId === before.info.usbVendorId && i.usbProductId === before.info.usbProductId; });
+      if (again.length === 1) try { await openPort(again[0]); renderPort(); return true; } catch (e) { log(`reopening: ${e.message}`); }
     }
-    $("portDot").classList.add("on"); $("portText").textContent = SIM ? "Simulated cable" : "Cable connected";
-    $("connectBtn").classList.add("hidden"); $("disconnectBtn").classList.remove("hidden");
+    await openPort(await navigator.serial.requestPort());
+    renderPort(); return true;
   } catch (e) {
-    if (e.name !== "NotFoundError") { log("ERROR: " + e.message); alert("Couldn't open the port: " + e.message + "\n\nIs another program (CHIRP, a terminal) using it? Close it, unplug the cable and plug it back in."); }
+    renderPort(); log(`connect: ${e.name}: ${e.message}`);
+    if (e.name === "NotFoundError") tell("No cable was chosen", "<p>If the list was empty, the computer doesn't see the cable:</p>" + OPEN_HELP());
+    else if (e.name === "SecurityError") tell("This browser blocks the cable", "<p>Its settings don't allow this page to use serial ports. On a managed computer, only its administrator can change that.</p>");
+    else tell("The cable couldn't be opened", OPEN_HELP());
+    return false;
   }
-  setBusy(false);
 }
-async function disconnect() {
-  if (link && link.close) await link.close();
-  link = null;
-  $("portDot").classList.remove("on"); $("portText").textContent = "No cable connected";
-  $("connectBtn").classList.remove("hidden"); $("disconnectBtn").classList.add("hidden");
-  setBusy(false);
-}
-$("connectBtn").onclick = connect;
-$("disconnectBtn").onclick = disconnect;
-if (!SIM && !("serial" in navigator)) { $("noSerial").classList.remove("hidden"); $("connectBtn").disabled = true; }
 
 // ---------------------------------------------------------------------------------------------
-// 2. Backups
-$("stockBackupBtn").onclick = () => run("stockBackupStatus", async () => {
-  setStatus("stockBackupStatus", "Talking to the radio…");
-  link.clear();
-  await link.write(STOCK.IDENT);
-  const ack = await link.take(1, 1000);
-  if (ack[0] !== 0x06) {
-    // Is it already running Kestrel? Then point to the other button.
-    throw new RadioError("The radio didn't answer as stock firmware. Check that it's on at its main screen and the cable is pushed all the way in. If it already runs Kestrel, use “Back up radio” below.");
-  }
-  const ident = [];
-  for (const [magic, n] of STOCK.MAGICS) { await link.write(magic); const r = await link.take(n, 1000); ident.push(r); log(`magic ${hex(magic, 1)} -> ${hex(r)} ${printable(r)}`); }
-  const total = STOCK.RANGES.reduce((a, [, s]) => a + s, 0), parts = [];
-  let done = 0;
-  for (const [start, size] of STOCK.RANGES) {
-    for (let addr = start; addr < start + size; addr += STOCK.BLOCK) {
-      await link.write(Uint8Array.of(0x52, addr >> 8, addr & 0xFF, STOCK.BLOCK));
-      const d = await link.take(STOCK.BLOCK + 4, 1000);
-      if (d.length !== STOCK.BLOCK + 4) throw new RadioError(`short read at 0x${addr.toString(16)} (${d.length} bytes). Turn the radio off and on and try again.`);
-      parts.push(stockCrypt(d.subarray(4)));
-      done += STOCK.BLOCK; progress("stockBackupProg", done / total);
-    }
-  }
-  progress("stockBackupProg", null);
-  const img = concat(parts);
-  saveFile("factory_memory.img", img);
-  setStatus("stockBackupStatus", `Saved <code>factory_memory.img</code> (${img.length} bytes). Radio says: <code>${esc(printable(ident[0]).trim())}</code> <code>${esc(printable(ident[1]).trim())}</code>`, "ok");
-});
+// Jobs. Everything that talks to the radio runs in one dialog that can't be closed until it has finished, so
+// two jobs can't run at once and nothing on the page can change underneath one.
+let busy = false, wake = null;
+const guard = e => { e.preventDefault(); e.returnValue = ""; };
+async function keepAwake() { try { wake = await navigator.wakeLock.request("screen"); } catch (e) { wake = null; } }
+document.addEventListener("visibilitychange", () => { if (busy && !document.hidden) keepAwake(); });
+$("job").addEventListener("cancel", e => { if (busy) e.preventDefault(); });
+$("job").addEventListener("close", () => { if (busy && !$("job").open) $("job").showModal(); });
 
-$("kBackupBtn").onclick = () => run("kBackupStatus", async () => {
-  setStatus("kBackupStatus", "Reading channels…");
-  const res = await withCps(async c => {
-    const channels = await c.readChannels(f => progress("kBackupProg", f * 0.9));
-    const vfo = (await c.send(CPS.READ, VFO_ADDR)).data;
-    const settings = await c.readSettings();
-    const names = await c.appNames();
-    progress("kBackupProg", 1);
+function meter(f) { const m = $("jobMeter"); m.classList.toggle("hidden", f === null); if (f === null) return; const p = Math.max(0, Math.min(100, Math.round(f * 100))); m.firstElementChild.style.width = p + "%"; m.setAttribute("aria-valuenow", p); }
+function actions(list) {
+  $("jobActions").replaceChildren(...list.map(([label, fn, main]) => { const b = document.createElement("button"); b.textContent = label; if (main) b.className = "main"; b.onclick = fn; return b; }));
+  const first = $("jobActions").querySelector(".main") || $("jobActions").firstElementChild; if (first) first.focus();
+}
+const closeJob = () => $("job").close();
+function dialogView(title, step, body, buttons, f = null) {
+  $("jobTitle").textContent = title; $("jobStep").textContent = step; $("jobBody").innerHTML = body; $("jobMeter").classList.remove("stopped"); meter(f);
+  if (!$("job").open) $("job").showModal();
+  actions(buttons);
+}
+function tell(title, body) { dialogView(title, "", body, [["Close", closeJob, true]]); }
+function ask(title, body, yes) {
+  return new Promise(res => { const done = v => { $("job").onclose = null; closeJob(); res(v); };
+    dialogView(title, "", body, [[yes, () => done(true), true], ["Cancel", () => done(false)]]); $("job").onclose = () => { if (!$("job").open) res(false); }; }); // the event may be a late one from the dialog before
+}
+// opts: keep (what not to do meanwhile), fail(e) -> {title, body, buttons} for a job with its own recovery steps.
+// fn(ctx) returns {title, body, buttons, warn}.
+async function job(title, opts, fn) {
+  if (busy || !await connect()) return null;
+  busy = true; window.addEventListener("beforeunload", guard); keepAwake();
+  let last = 0; const ctx = { step: t => { $("jobStep").textContent = t; }, progress: f => { last = f; meter(f); } };
+  dialogView(title, "Looking for the radio.", `<p>${opts.keep || "Leave the radio on and the cable in."}</p>`, [], 0);
+  log(`== ${title}`);
+  let out, failed = false;
+  try { out = await fn(ctx); }
+  catch (e) {
+    failed = true; log(`stopped: ${e.message}`); if (!(e instanceof RadioError)) console.error(e);
+    out = (opts.fail && opts.fail(e)) || { title: e.message, body: e.help || "<p>Try again. If it keeps happening, copy the log at the bottom of the page into a GitHub issue.</p>" };
+    out.buttons = out.buttons || [["Try again", () => { closeJob(); job(title, opts, fn); }, true]];
+  } finally {
+    busy = false; window.removeEventListener("beforeunload", guard);
+    if (wake) { wake.release().catch(() => {}); wake = null; }
+  }
+  dialogView(out.title, "", out.body || "", [...(out.buttons || []), ["Close", closeJob, !(out.buttons || []).some(b => b[2])]], failed && last ? last : null);
+  $("jobMeter").classList.toggle("stopped", failed);
+  log(`== ${out.title}`); renderPort();
+  return failed ? null : out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pages, and the radio's screen beside them
+const LCD_MAIN = '<img alt="Kestrel main screen" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAGACAIAAAD6QiaYAAAODklEQVR42u3dzW0jRxeGUS2dxmRghWHvrCwEZuMQBlBcEwq9EDwG3KNG/dy6VdV9Hryrb0iJaopHH9ot6uVFkiRJkiRJkjSyx/tju3nWJAEa0JIEaEBL0ldAe6iSRD1ASxKg+3seOrlN1T9V9e3v5/8W9QUeP/LJp6j6p6qPrOQ6n+7OG6tdvR+vX27KbQANaAEa0IAGNKABDWhALw90lbnjgI568UR9inE3VrLLnc+g5xTQXz3UjAvvAA1oQAMa0IAGtAAtQAcBfXLjkwDtxQxoARrQgBagAQ1oQAMa0J5TQO8CdOfHOfmmH3fJWtSVcy6z2wvoqmcQ0IAGNKAFaAEa0IAGNKAB7TK7q56D7nx5ezFPB7rq6QY0oAENaAFagAY0oAENaEDvC/RR2ClvlpQJ9Lg3S/Ji3h3ozv/k4Om+FdCpBwjQgAY0oAENaEAL0AK0JG0KtIcqSdQDtCQBWpK2BXqjedYkARrQkgRoQEuSJEmSJLVV8rtPZmaWP0CbmQHazMyqgHauw8xsUZcBbWYGaDMzazqz8fLbNzMzm75f/EdCB8XMDNBmZhYEdNiJFYfezAzQZmaABrSZWTrQAy8i8RyYmQHazAzQgDYzuyvQz38bd6/n14U/Bx/fP76ab1Czk/33l6WGfZxf/BUrQAMa0GaABjSgzQB9daCPhQN9JLIEzap7tX3ATpc7b2NmCdADGtCANgM0oAFtZpcH+oTjEqmjzh1H2R31eKLOWx2BPjlPTXO7m6dVr6+Te4UDffxcbRQAGtBmgAY0oAFtBmhABwLddpld27NScpldicukNueOwy+hy7wNoAFtBmhAAxrQZoCeC/RJOwI97vcGO6+lA7TZFDSrblMyQAPaa9gADWhAA9oM0MsCPe4c9Gq/STjFZUCbXeMc9NUuswM0oM0ADWhAmwEa0Ku+H/SzpiigS1aFL6Dtbr9J2HaCuA3xzpPRgAY0oA3QgAY0oM0APRfoEqn9MW8zs9gB2swM0IA2MxsHtJmZAdrMDNCANjMDtJmZAdrMDNBmZgZoMzNAOy5mZoA2MzNAm5kB2szMAG1mBmgzMwO0mZkB2swM0GZmBmgzM0CbmRmgzQKX+bfbzQBtBmgDtBmgzQBtNhro8BvbrKcJ0GaANkAD2gzQniZHHtDmlc8LQAPaDNDmgAPaDNCABvQv93h/fC787j//qWThR6rtU7Q9nnFfhQ0FOuoCvuNtoi4EDL/EMPxLXv8RVn0KQAPaAA1oQAMa0IAGNKB3BLqTyJK7T2ErStiSj9N2L5t+mV24+FFwrHbaPfMCx8wfw+O+CkADGtCABjSgAQ1oQAMa0JlAd5pSdfeTG4dDNu7ccZTd1s9E+FnOcKCX/YCAzvkqAA1oQAMa0IAGNKABDWhAr3+ZXduJ5szz1G0/DAC9+znohGvXSn4GJJzU3ujyuIQfw5mnlQENaAM0oAENaEADGtCAvirQ4b8TGA502zlxQO9+md3c94xe5Bz03Ov2ppyDnvuRAQ1oAzSgAQ1oQAMa0IDeEejw09Or3cZvEvpNwmv/JmHn2xUlHPlFLrMDNKAN0IAGNKABDWhAA3ojoMPPJneewl7kXgm/kWgLnj/1ftDnHyf8MW/0i6OABrQBGtCABjSgAQ1oQO94Dnr94c8u+SPErjdAmwHaAA1oM0AboM0AbYA2M0AboM0AbYB2UMwAbYA2M0AboM0AbdcG+s8/3iau5OuZ+wgdDUfDMXQMAe0byNFwNBxDQAPay8nRcAwdw5WBHvfpq3byMBZ5hI6Go+EYOoaBBwrQXk6OhjmGgPYN5Gg4Go4hoBOAbnuL1c4/J1P1DRT193JK3jG27X1mO9+mdtmj0XkMM783wp+4qKPReXFewnfUuMc87jLEhD9nBWhAAxrQgAY0oAENaEADemugMw9QJkltX2kVQOO+FeYejc4/6ZTwvbHR15X5+4eZQEcBEv6kABrQgAY0oAENaEADGtCABnT/+abVzroCOvksHqBHAF11hjcB6MzvjdX+jwKgAQ1oQAMa0IAGNKABDeitL7NrOxzjgE548bR97W0XYGVeWJYJ9JRLxNqe5fUvs1vtUsW2HyGLAN35qgQ0oAENaEADGtCABjSgAe0yuzsAfZ9z0Iv8lulVz0F3fotmnoMOf6WE36vt5yigAQ1oQAMa0IAGNKABDWhA55wja7v2CNB+k3AFoBNus8hldnPtdg4a0IAGNKABDWhAAxrQgAb0FuegO8+Wtt248147Ho3OY7gs0FMus8u815Q3S2o71TvFnxv9qjegAQ1oQAMa0IAGNKABfTOgp8xfHXY0bns0Ei7F8x019BgCGkmOBqAdQ0B7ESLJ0QC0LQL08dNPWdUBuvwcDUfDMdzxGALat4KjARfHENC+gRwNR8MxtEWANjOztAHazAzQZmbWC7QkaYEALUmAliQBWpIALUkCtCTdFujj/2RmZhN3ZraZmQHazMwKgJYkSZIkSbpCP17NzGz+AG1mBmgzM2sD+sxsSdK8E86AliRAS5KigX68P0LmsEsSoCUJ0ICWpHygw2EltSQBWpIADWhJAvTH94/PLXuvtqPhZL1Ux1bR70b33SvqgbV9UkADWgI0oAENaAnQiUC34dIG0NHKEj077zUO6HEHSrq4y1W3abvXuNs0fsmABrQEaEADGtASoPOAjvqnEmEz7W4DOups8vHuJx+Z5gJ03b3aTmG3/XjoffCABrQEaEADGtASoPOAHncOOhPotttEAV1yrxKXSa27SN15mV0VrCWftOTxXOwyO0ADWgI0oAEtAfqKQEf90zWAbtO87caAlhr5q7pX1CV0gAY0oAVoQAMa0BKgbwx0uMJV5s79TUJASwMZDb/xwEcIaEBLgAY0oAEtAToP6IQ3S+pEs+09kk4WBXTV30H3FktS/GV2izxCQANaAjSgAQ1oCdDjgW4zxV9ykqQY6AEtSYAGtCRFAy1JArQkARrQkgRoSRKgJQnQkiRASxKgJUmAliQBWpIALUkCtCQBWpIEaEkSoCUJ0JIkQEsSoCVJgJb2KuGvwoc/sEU+4MlHBjSgJUADGtASoAENaEBLyfyF33iRx7zR1wVoSYAGNKAlQAMa0ICWbkUSoAEtARrQArQEaEAD+qse74/Phd/95z+VLOqr6PxcbY8n6qvQ7kCXXK4XdZ3cIkcj6gs83ivqGFZ9nN7DC2hAC9CABjSgAQ1oQAN6BtCdRJbcPZOt8B8zbZqT+uZAJzyM9c9Bd35dUdc+zrmGEtCAFqABDWhAAxrQgAZ0ItCdplTd/eTG4ZC1fa5xCpMa0ICeey9AAxrQgAY0oAENaAEa0JcHOgqpqn9KOE/d9rkADehBH3nc9XaABjSgAQ1oQAMa0IAWoAEN6BCgw38ncO6leIAG9JVIcjSaf2qGfW8BGtBCEqABDWhAAxrQgF4e6La7R0GWcBu/SUjqnht3vncPoF9mn4MGNKAFaEADGtCAFqABvSPQ4WeTO09hL3KvTmG5fBmpV3vr4fDL9Zb9gHPPQS/3q96ABrQADWhAA1qABjSgLxr+JDX/0E24F6ABLQnQgJYEaEBLEqAlCdCAliRAA1qSys11mZ0kARrQkrQ10K+/v05cyZcz9xE6GisfDWm/AA1oQEuARpKjAWgpGuhFXgYnD+OGL1RH4+ZfsgANaEADWgI0khwNQEshQLe9DXTn35GqIinqb1aVvA1023thd76V9rJHo/MYhn9vSIAGNKABLQEa0IAGtADd+YLPfBGGk9T2lYb/ne+Tlj0a4/5+OaAFaEADGtASoAENaEBLqwF98voE9B2AzvzhLQEa0IAGtARoQAMa0AJ0yQu+81KqKrY6SQo/7xkFdNtFbG1Ho/OTJgAdftGhBGhAAxrQEqABDWhAC9Cd5zQzzzNuDXTbE7fjOegpv2UqARrQgAa0BGhAAxrQAvQ1gG67pA/QybcBtARoQANaAjSgAQ1oCdAv3g96paPReQwBLQEa0ICWAA1oQANaygR6Sv6OtaPRcDQkQCPJ0QC0BGgkORq+ZAH65GUwZVUv1MvP0ag9GhKgkeRoAFoCNJIcDUAL0JIkQEuSAC1JgJYkAVqSAC1JArQkARrQkgRoSVIF0Mf/yczMJu7MbDMzA7SZmRUAXdN93o7HzGyzN/ZyuM3MAG1mBmhJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkrRhVe9StMiNJQnQgJYkQK8G9PPrpjxPVQ+j8zEf77Xa0eh8Btd/8LpyNX8RCtCABrQEaEADGtASoANf3lX/NPdhRD3mcR/5qk+TmFvxd6wBDWhAA1qABjSgAS1AA9o56DHnoEu+0qqjUfJxMoF26llLmQtoQAMa0AI0oAENaAEa0Jc5B111+de4c9CZN46S+llT25Mr5gIa0IAGtAANaEADGtACNKCnP4zLAx31NAGauYAGNKABLUADGtCABjSgAe0yO5fZlV9mNxfotqMh5gIa0IAGtAANaEADGtCABrQ/eSWJuYCWBGhAA1oSoAENaIm5bgxoSYAGNKAlQLsxoCUxF9CAlgDtxoAGtARoQANakiRJkiRJ0iV7++vtc1Ef52T3+cgnn2Lus1z1MOY+ZkmABjSgJUADGtCSFoEj3LiNfm6d3D38y2n7XFX/RGoJ0IAGtCRAAxrQ0kZSL0v/uBPEU36oZAId9QgBLQEa0ICWBGhAA1q6IdCZn2IR7DJ/upRcGngibMlnB7QEaEADWhKgAQ1o6c5AjzvrmnA+NxOgRS6zA7QEaEADWhKgAQ1o6WIub/T2QAkfOeE4Z4rf+W5QXJYADWhASwI0oGcA/Q9jB1K/swhH2gAAAABJRU5ErkJggg==">';
+let kind = store.get("kind") || "stock";
+const LCD = {
+  check: ["5RHNRF B<br>VER:V0.07<br>FACTORY", "The screen to look for", "Hold 8 while turning the radio on. These lines mean Kestrel fits it."],
+  stock: ["<span style='color:#8a949b'>normal<br>screen</span>", "Radio on, as usual", "Leave it at its normal frequency screen, not in a menu."],
+  main: [LCD_MAIN, "Radio on, at its main screen", "Not in a menu or an app. It shows PROGRAMMING while this page talks to it, then restarts."],
+  black: ["", "A black screen", "That's flash mode: both small side buttons held while turning the radio on. If anything shows, start over."],
+};
+let page = "check";
+function renderLcd() {
+  const [scr, title, text] = LCD[page === "firmware" ? "black" : page === "check" ? "check" : page === "backup" && kind === "stock" ? "stock" : "main"];
+  $("lcd").innerHTML = scr; $("lcdTitle").textContent = title; $("lcdText").textContent = text;
+}
+function go(p) {
+  page = p;
+  document.querySelectorAll("#tabs button").forEach(b => { if (b.dataset.page !== p) return b.removeAttribute("aria-current"); b.setAttribute("aria-current", "step"); b.parentElement.scrollLeft = b.offsetLeft - 60; });
+  document.querySelectorAll("section.page").forEach(s => s.classList.toggle("active", s.id === "page-" + p));
+  renderLcd(); window.scrollTo(0, 0);
+}
+function stepDone(p) { const b = document.querySelector(`#tabs button[data-page=${p}]`); b.classList.add("done"); b.querySelector(".n").textContent = "✓"; }
+function note(id, html, cls = "") { $(id).className = "note " + cls; $(id).innerHTML = html; }
+
+// ---------------------------------------------------------------------------------------------
+// Back up
+function renderKind() {
+  document.querySelectorAll("input[name=kind]").forEach(r => { r.checked = r.value === kind; });
+  $("backupWhat").innerHTML = kind === "stock"
+    ? "Saves the stock channels and settings to <code>factory_memory.img</code>. It can't bring the stock firmware back: nobody has a copy of that."
+    : "Saves the channels, VFOs, settings and the list of installed apps to one <code>.zip</code>, with the channels as a CHIRP CSV too.";
+  renderLcd();
+}
+function backupDone(html) { note("backupNote", html, "ok"); $("ackBackup").checked = true; stepDone("backup"); renderFlash(); }
+$("backupBtn").onclick = () => job("Backing up the radio", { keep: "This only reads. Leave the radio on and the cable in." }, async ctx => {
+  if (kind === "stock") {
+    ctx.step("Reading the stock memory twice, to be sure.");
+    const img = await readStock(ctx); saveFile("factory_memory.img", img);
+    backupDone(`Saved <code>factory_memory.img</code> (${img.length} bytes) to your downloads.`);
+    return { title: "Backup saved", body: "<p><code>factory_memory.img</code> is in your downloads. Move it somewhere safe.</p>", buttons: [["Next: firmware", () => { closeJob(); go("firmware"); }, true]] };
+  }
+  const r = await sessions(ctx, async c => {
+    ctx.step("Reading channels."); const channels = await c.readChannels(f => ctx.progress(f * 0.95));
+    ctx.step("Reading settings and apps."); const vfo = (await c.send(CPS.READ, VFO_ADDR)).data, settings = await c.readSettings(), names = [];
+    for (let s = 0; s < SLOT_COUNT; s++) names.push(appName(await c.readRaw(slotAddr(s), 64)));
     return { channels, vfo, settings, names };
   });
-  progress("kBackupProg", null);
-  const used = countChannels(res.channels);
-  const appsTxt = res.names.map(n => n || "(empty)").join("\n") + "\n";
-  const zip = makeZip([
-    { name: "radio_channels.bin", data: res.channels },
-    { name: "radio_vfo.bin", data: res.vfo },
-    { name: "radio_settings.bin", data: res.settings },
-    { name: "radio_apps.txt", data: enc(appsTxt) },
-    { name: "channels.csv", data: enc(recordsToCsv(res.channels)) },
-  ]);
-  const fname = `kestrel-backup-${stamp()}.zip`;
-  saveFile(fname, zip, "application/zip");
-  setStatus("kBackupStatus", `Saved <code>${fname}</code>: ${used} channels, settings, VFOs and ${res.names.filter(Boolean).length} installed apps. The radio restarts.`, "ok");
+  const file = `kestrel-backup-${stamp()}.zip`;
+  saveFile(file, makeZip([{ name: "radio_channels.bin", data: r.channels }, { name: "radio_vfo.bin", data: r.vfo }, { name: "radio_settings.bin", data: r.settings },
+    { name: "radio_apps.txt", data: enc(r.names.map(n => n || "(empty)").join("\n") + "\n") }, { name: "channels.csv", data: enc(recordsToCsv(r.channels)) }]), "application/zip");
+  const what = `${plural(countChannels(r.channels), "channel")}, the settings and the names of ${plural(r.names.filter(Boolean).length, "app")}`;
+  backupDone(`Saved <code>${file}</code> to your downloads: ${what}.`);
+  return { title: "Backup saved", body: `<p><code>${file}</code> is in your downloads: ${what}.</p>`, buttons: [["Next: firmware", () => { closeJob(); go("firmware"); }, true]] };
 });
-function countChannels(t) { let n = 0; for (let i = 0; i < t.length / CH_RECORD; i++) if (t[i * CH_RECORD] !== 0xFF) n++; return n; }
 
 // ---------------------------------------------------------------------------------------------
-// 3. Firmware
-let fw = null; // {bytes, sha, region, packages, known, name}
-document.querySelectorAll("input[name=fwSrc]").forEach(r => r.onchange = () => {
-  const gh = document.querySelector("input[name=fwSrc]:checked").value === "github";
-  $("fwGithubRow").classList.toggle("hidden", !gh); $("fwFileRow").classList.toggle("hidden", gh);
-});
-async function loadFirmware(bytes, name) {
-  fw = null; updateFlashBtn();
+// Firmware
+let fw = null; // {image, packages, name, sha, known}
+async function download(path) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 30000);
   try {
-    const p = parseBF(bytes), sha = await sha256(bytes);
-    const known = sha === RELEASE.sums["firmware.BF"];
-    fw = { bytes, sha, ...p, known, name };
-    setStatus("fwInfo", `<code>${esc(name)}</code>: ${p.region.length} bytes, ${p.packages} packages. SHA-256 <code>${sha.slice(0, 16)}…</code> ` +
-      (known ? `<span class="tag ok">Kestrel ${RELEASE.tag} release</span>`
-             : `<span class="tag warn">not the ${RELEASE.tag} release file</span><br><span class="small">Only flash it if you built it yourself or know where it came from.</span>`), known ? "ok" : "warn");
-  } catch (e) { setStatus("fwInfo", esc(name + ": " + e.message), "bad"); }
-  updateFlashBtn();
+    const r = await fetch(RELEASE_BASE + path, { cache: "no-store", signal: stop.signal });
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+    const u8 = new Uint8Array(await r.arrayBuffer());
+    if (await sha256(u8) !== RELEASE.sums[path]) throw new Error("the file arrived damaged");
+    return u8;
+  } catch (e) { throw new Error(e.name === "AbortError" ? "the download took too long" : e instanceof TypeError ? "no connection to GitHub" : e.message); }
+  finally { clearTimeout(t); }
 }
-async function fetchRelease(path) {
-  const r = await fetch(RELEASE_BASE + path, { cache: "no-store" });
-  if (!r.ok) throw new Error(`${path}: download failed (${r.status})`);
-  const u8 = new Uint8Array(await r.arrayBuffer());
-  const sha = await sha256(u8);
-  if (sha !== RELEASE.sums[path]) throw new Error(`${path}: checksum doesn't match the ${RELEASE.tag} release`);
-  return u8;
+const releaseLink = `<a href="https://github.com/${RELEASE.repo}/releases/tag/${RELEASE.tag}" target="_blank" rel="noopener">release page</a>`;
+async function setFirmware(bytes, name) {
+  fw = null;
+  try {
+    const p = parseBF(bytes), sha = await sha256(bytes), known = sha === RELEASE.sums["firmware.BF"];
+    fw = { ...p, name, sha, known };
+    note("fwNote", known ? `<p><b>Kestrel ${RELEASE.tag}</b>, ${p.image.length} bytes. The checksum matches the release.</p>`
+      : `<p><b>${esc(name)}</b>, ${p.image.length} bytes. It's Kestrel firmware, but not the ${RELEASE.tag} release. Flash it only if you know where it came from.</p><p class="small">SHA-256 <code>${sha}</code></p>`, known ? "ok" : "warn");
+  } catch (e) { note("fwNote", `<p>${esc(e.message)}</p>`, "bad"); }
+  renderFlash();
 }
 $("fwFetchBtn").onclick = async () => {
-  setStatus("fwInfo", "Downloading…");
-  try { await loadFirmware(await fetchRelease("firmware.BF"), `firmware.BF (${RELEASE.tag})`); }
-  catch (e) { setStatus("fwInfo", esc(e.message) + ". You can download <code>firmware.BF</code> from the release page and pick it as a file.", "bad"); }
+  $("fwFetchBtn").disabled = true; note("fwNote", "<p>Downloading.</p>");
+  try { await setFirmware(await download("firmware.BF"), "firmware.BF"); }
+  catch (e) { note("fwNote", `<p>Download failed: ${esc(e.message)}. Try again, or get <code>firmware.BF</code> from the ${releaseLink} and choose it as a file.</p>`, "bad"); }
+  $("fwFetchBtn").disabled = false;
 };
-$("fwFile").onchange = async e => { const f = e.target.files[0]; if (f) await loadFirmware(new Uint8Array(await f.arrayBuffer()), f.name); };
-$("fwAck").onchange = updateFlashBtn;
-function updateFlashBtn() { $("flashBtn").disabled = busy || !link || !fw || !$("fwAck").checked; }
+$("fwFile").onchange = async e => { const f = e.target.files[0]; if (f) await setFirmware(new Uint8Array(await f.arrayBuffer()), f.name); };
+function sourceSwitch(name, gh, file) {
+  document.querySelectorAll(`input[name=${name}]`).forEach(r => r.onchange = () => { $(gh).classList.toggle("hidden", r.value !== "github"); $(file).classList.toggle("hidden", r.value === "github"); });
+}
+sourceSwitch("fwSrc", "fwGithub", "fwPick"); sourceSwitch("appSrc", "appGithub", "appPick");
+function renderFlash() {
+  const cable = !!link && !link.dead;
+  $("ckCable").classList.toggle("ok", cable); $("ckFile").classList.toggle("ok", !!fw);
+  const missing = !fw ? "Choose the firmware first." : !$("ackId").checked || !$("ackBackup").checked || !$("ackPower").checked ? "Tick the three boxes first." : "";
+  $("flashBtn").disabled = !!missing; $("flashWhy").textContent = missing;
+}
+["ackId", "ackBackup", "ackPower"].forEach(id => $(id).onchange = renderFlash);
+$("probeBtn").onclick = () => job("Checking flash mode", { keep: "Nothing is written." }, async () => { await bootHello(); return { title: "The radio is in flash mode", body: "<p>It's ready to be flashed.</p>" }; });
 
-$("probeBtn").onclick = () => run("probeStatus", async () => {
-  setStatus("probeStatus", "Sending the handshake…");
-  try {
-    if (await bootSend(BOOT.HANDSHAKE, 0, enc("BOOTLOADER"), { tolerateSilence: true })) setStatus("probeStatus", "Flash mode: the bootloader answered. Ready to flash.", "ok");
-    else setStatus("probeStatus", "No answer. The screen must be black: power off, hold <b>both</b> side buttons firmly, power on. Push the cable in harder.", "bad");
-  } catch (e) { setStatus("probeStatus", "Something answered, but not as the bootloader expects: " + esc(e.message), "bad"); }
-});
-
+const FLASH_AGAIN = `<ol><li>Turn the radio off, and check both ends of the cable.</li><li>Hold both small side buttons and turn the radio on. The screen stays black.</li><li>Press <b>Flash again</b>.</li></ol>`;
 $("flashBtn").onclick = async () => {
   if (!fw) return;
-  const ok = await confirmDialog("Flash the firmware?",
-    `<p><code>${esc(fw.name)}</code> (${fw.region.length} bytes${fw.known ? `, Kestrel ${RELEASE.tag}` : ", <b>not a release file</b>"}) replaces the radio's firmware.</p>
-     <p>A stock radio can't go back to the stock firmware afterwards. Keep the radio and cable still until it's done.</p>`, "Flash");
-  if (!ok) return;
-  await run("flashStatus", async () => {
-    setStatus("flashStatus", "Checking flash mode…");
-    await bootSend(BOOT.HANDSHAKE, 0, enc("BOOTLOADER"));
-    log(`handshake ok; writing ${fw.packages} packages`);
-    setStatus("flashStatus", "Writing… don't touch the radio or the cable.", "warn");
-    await bootSend(BOOT.PACKAGES, 0, Uint8Array.of(fw.packages));
-    const t0 = performance.now();
-    for (let seq = 0; seq < fw.packages; seq++) {
-      const chunk = new Uint8Array(BOOT.CHUNK);
-      chunk.set(fw.region.subarray(seq * BOOT.CHUNK, (seq + 1) * BOOT.CHUNK));
-      await bootSend(BOOT.UPDATE, seq & 0xFF, chunk);
-      progress("flashProg", (seq + 1) / fw.packages);
-    }
-    log(`sent all packages in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
-    const acked = await bootSend(BOOT.END, 0, new Uint8Array(0), { retries: 2, tolerateSilence: true });
-    log(acked ? "end acknowledged" : "end sent; radio restarted before replying");
-    progress("flashProg", null);
-    setStatus("flashStatus", "Flash complete. The radio starts the new firmware. Next: <b>4. Apps</b>.", "ok");
-  });
+  const f = fw; // this file, whatever gets chosen later
+  if (await ask("Flash the firmware?", `<p><b>${f.known ? "Kestrel " + RELEASE.tag : esc(f.name)}</b> replaces the radio's firmware. A radio with stock firmware can't go back to it.</p><p>The radio has to be in flash mode, with a black screen.</p>`, "Flash firmware")) flash(f);
 };
+function flash(f) {
+  let writing = false;
+  return job("Flashing the firmware", {
+    keep: "Don't turn the radio off, unplug the cable or close this page.",
+    fail: e => {
+      const buttons = [["Flash again", () => { closeJob(); flash(f); }, true]];
+      if (!writing) return { title: e.message, body: "<p>Nothing was written: the radio is as it was.</p>" + (e.help || FLASH_MODE_HELP), buttons };
+      return { title: "Flashing stopped partway", body: `<p>${esc(e.message)}</p><p><b>The radio can be recovered.</b> It won't start normally now, but the part that does the flashing is untouched.</p>${FLASH_AGAIN}`, buttons };
+    },
+  }, async ctx => {
+    ctx.step("Looking for flash mode."); await bootHello();
+    writing = true; store.set("flashing", "1");
+    ctx.step("Writing the firmware.");
+    await bootSend(BOOT.PACKAGES, 0, Uint8Array.of(f.packages));
+    for (let n = 0; n < f.packages; n++) {
+      const chunk = new Uint8Array(BOOT.CHUNK); chunk.set(f.image.subarray(n * BOOT.CHUNK, (n + 1) * BOOT.CHUNK));
+      await bootSend(BOOT.UPDATE, n, chunk); ctx.progress((n + 1) / f.packages);
+    }
+    await bootSend(BOOT.END, 0, NONE, { tries: 2, silenceOk: true }); // it may restart before it answers
+    log(`all ${f.packages} parts confirmed`); store.del("flashing"); $("recover").classList.add("hidden");
+    ctx.step("Written. Waiting for the radio to start.");
+    await sleep(3000);
+    const next = ["Next: apps", () => { closeJob(); go("apps"); }, true];
+    try { await session(async () => {}); }
+    catch (e) {
+      log(`start check: ${e.message}`);
+      return { title: "Written, but not confirmed", body: `<p>The radio confirmed every part of the firmware, but hasn't answered since. Look at its screen:</p>
+        <ul><li><b>Main screen:</b> it worked. Carry on with the apps.</li><li><b>Black:</b> turn it off, then on without holding any button. If it stays black, put it in flash mode and flash again.</li></ul>`, buttons: [next, ["Flash again", () => { closeJob(); flash(f); }]] };
+    }
+    kind = "kestrel"; store.set("kind", kind); renderKind(); stepDone("firmware");
+    return { title: "The new firmware is running", body: "<p>The radio started and answered. Now install the apps.</p>", buttons: [next] };
+  });
+}
 
 // ---------------------------------------------------------------------------------------------
-// 4. Apps
+// Apps
 const APP_LABELS = ["Settings", "Channels", "Locator", "Spectrum", "Band sweep", "Range check", "Satellite", "Scanner", "FM radio",
   "Freq copy", "Fox hunt", "Repeater finder", "Band scan", "Activity log", "Messages", "Signal chart"];
-let newApps = new Array(SLOT_COUNT).fill(null); // {name, file, data, sha, release}
-let onRadio = null;                              // array of names (null = empty), or null if not read
-let radioSlots = null;                           // 16, or 9 for v1.0 firmware (learned on install)
-let selected = new Set();
-const rowStatus = new Array(SLOT_COUNT).fill("");
-document.querySelectorAll("input[name=appSrc]").forEach(r => r.onchange = () => {
-  const gh = document.querySelector("input[name=appSrc]:checked").value === "github";
-  $("appGithubRow").classList.toggle("hidden", !gh); $("appFileRow").classList.toggle("hidden", gh);
-});
-async function addApp(fileName, data, notes) {
-  const base = fileName.split("/").pop();
-  const m = /^(\d+)-.*\.app$/i.exec(base);
-  if (!m) { notes.push(`${esc(base)}: name it <code>N-name.app</code> (N = slot 0–15)`); return; }
-  const slot = parseInt(m[1], 10);
-  if (slot >= SLOT_COUNT) { notes.push(`${esc(base)}: slot ${slot} doesn't exist (0–15)`); return; }
-  const name = appHeader(data);
-  if (!name) { notes.push(`${esc(base)}: not an app file`); return; }
-  if (data.length > SLOT_SIZE) { notes.push(`${esc(base)}: too big for a slot`); return; }
-  const sha = await sha256(data);
-  newApps[slot] = { name, file: base, data, sha, release: RELEASE.sums["apps/" + base] === sha };
-  selected.add(slot);
-}
-$("appFetchBtn").onclick = async () => {
-  newApps.fill(null); selected.clear(); renderApps();
+let newApps = new Array(SLOT_COUNT).fill(null); // {name, file, data, release}
+let onRadio = new Array(SLOT_COUNT).fill(undefined); // undefined: not read; null: empty; else {name, same}
+const selected = new Set();
+async function addApp(path, data, notes) {
+  const file = path.split("/").pop(), m = /^(\d+)-.*\.app$/i.exec(file), slot = m ? +m[1] : -1;
+  if (slot < 0 || slot >= SLOT_COUNT) { notes.push(`${file}: the name has to start with its slot, 0 to 15, like 8-fm-radio.app`); return; }
   try {
-    const paths = Object.keys(RELEASE.sums).filter(p => p.startsWith("apps/"));
-    let n = 0;
-    for (const p of paths) { setStatus("appLoadStatus", `Downloading ${++n} of ${paths.length}…`); await addApp(p, await fetchRelease(p), []); renderApps(); }
-    setStatus("appLoadStatus", `${paths.length} apps from Kestrel ${RELEASE.tag}, checksums match.`, "ok");
-  } catch (e) { setStatus("appLoadStatus", esc(e.message) + ". You can download <code>apps.zip</code> from the release page and pick it as a file.", "bad"); }
-  renderApps();
+    const name = parseApp(data);
+    if (newApps[slot]) notes.push(`${file}: replaces ${newApps[slot].file}, which has the same slot`);
+    newApps[slot] = { name, file, data, release: RELEASE.sums["apps/" + file] === await sha256(data) }; selected.add(slot);
+  } catch (e) { notes.push(`${file}: ${e.message}`); }
+}
+function clearApps() { newApps.fill(null); selected.clear(); onRadio = onRadio.map(a => a && { name: a.name }); }
+$("appFetchBtn").onclick = async () => {
+  $("appFetchBtn").disabled = true; clearApps(); renderApps();
+  const paths = Object.keys(RELEASE.sums).filter(p => p.startsWith("apps/")), notes = [];
+  try {
+    for (let i = 0; i < paths.length; i++) { note("appNote", `<p>Downloading ${i + 1} of ${paths.length}.</p>`); await addApp(paths[i], await download(paths[i]), notes); }
+    note("appNote", `<p>All ${paths.length} apps are ready. Their checksums match the ${RELEASE.tag} release.</p>`, "ok");
+  } catch (e) { note("appNote", `<p>Download failed: ${esc(e.message)}. Try again, or get <code>apps.zip</code> from the ${releaseLink} and choose it as a file.</p>`, "bad"); }
+  $("appFetchBtn").disabled = false; renderApps();
 };
 $("appFile").onchange = async e => {
-  newApps.fill(null); selected.clear();
-  const notes = [];
-  try {
-    for (const f of e.target.files) {
+  clearApps(); const notes = [];
+  for (const f of e.target.files) {
+    try {
       const u8 = new Uint8Array(await f.arrayBuffer());
       if (/\.zip$/i.test(f.name)) { for (const z of await readZip(u8)) if (/\.app$/i.test(z.name)) await addApp(z.name, z.data, notes); }
       else await addApp(f.name, u8, notes);
-    }
-    const n = newApps.filter(Boolean).length;
-    setStatus("appLoadStatus", `${n} app${n === 1 ? "" : "s"} loaded.` + (notes.length ? "<br>" + notes.join("<br>") : ""), n ? (notes.length ? "warn" : "ok") : "bad");
-  } catch (err) { setStatus("appLoadStatus", esc(err.message), "bad"); }
+    } catch (err) { notes.push(`${f.name}: ${err.message}`); }
+  }
+  const n = newApps.filter(Boolean).length;
+  note("appNote", `<p>${n ? plural(n, "app") + " ready." : "No usable apps in there."}</p>` + (notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""), !n ? "bad" : notes.length ? "warn" : "ok");
   renderApps();
 };
 function renderApps() {
-  const tb = $("appTable").querySelector("tbody"); tb.innerHTML = "";
-  for (let s = 0; s < SLOT_COUNT; s++) {
-    const a = newApps[s], cur = onRadio ? onRadio[s] : undefined;
-    const tr = document.createElement("tr");
-    const noSlot = radioSlots && s >= radioSlots;
-    tr.innerHTML = `<td><input type="checkbox" ${a ? "" : "disabled"} ${selected.has(s) ? "checked" : ""}></td>
-      <td><b>${s + 1}</b> <span class="muted">${esc(APP_LABELS[s])}</span><br><span class="small muted mono">slot ${s}</span></td>
-      <td>${cur === undefined ? '<span class="muted">—</span>' : cur === null ? '<span class="muted">empty</span>' : esc(cur)}${noSlot ? '<br><span class="tag bad">needs v1.1 firmware</span>' : ""}</td>
-      <td>${a ? `${esc(a.name)}<br><span class="small muted">${esc(a.file)}, ${a.data.length} B</span> ${a.release ? `<span class="tag ok">${RELEASE.tag}</span>` : ""}` : '<span class="muted">—</span>'}</td>
-      <td class="st">${rowStatus[s]}</td>`;
-    const cb = tr.querySelector("input");
-    cb.onchange = () => { cb.checked ? selected.add(s) : selected.delete(s); updateAppButtons(); };
-    tb.appendChild(tr);
-  }
-  updateAppButtons();
+  $("appTable").tBodies[0].innerHTML = APP_LABELS.map((label, s) => {
+    const a = newApps[s], r = onRadio[s];
+    return `<tr><td><input type="checkbox" data-slot="${s}" aria-label="Install ${esc(a ? a.name : label)}" ${a ? "" : "disabled"} ${selected.has(s) ? "checked" : ""}></td>
+      <td class="num">${s + 1}. ${esc(a ? a.name : label)}</td>
+      <td>${r === undefined ? '<span class="soft">not read</span>' : r === null ? '<span class="soft">Empty</span>' : r.failed ? '<span class="wrong">not installed</span>' : r.same ? '<span class="good">up to date</span>' : a && r.same === false ? `<span class="careful">different version</span>` : esc(r.name)}</td>
+      <td>${a ? `${esc(a.file)}${a.release ? "" : ' <span class="careful">not a release file</span>'}` : '<span class="soft">none</span>'}</td></tr>`;
+  }).join("");
+  renderAppButtons();
 }
-function appRowStatus(s, html) { rowStatus[s] = html; $("appTable").querySelectorAll("tbody tr")[s].querySelector(".st").innerHTML = html; }
-function updateAppButtons() { $("appInstallBtn").disabled = busy || !link || ![...selected].some(s => newApps[s]); }
-$("appAllBtn").onclick = () => { newApps.forEach((a, s) => a && selected.add(s)); renderApps(); };
+$("appTable").onchange = e => { const s = +e.target.dataset.slot; if (e.target.checked) selected.add(s); else selected.delete(s); renderAppButtons(); };
+function renderAppButtons() { const n = [...selected].filter(s => newApps[s]).length; $("appInstallBtn").disabled = !n; $("appInstallBtn").textContent = n ? `Install ${plural(n, "app")}` : "Install apps"; }
+$("appAllBtn").onclick = () => { newApps.forEach((a, s) => { if (a) selected.add(s); }); renderApps(); };
 $("appNoneBtn").onclick = () => { selected.clear(); renderApps(); };
-$("appChangedBtn").onclick = () => {
-  selected.clear();
-  newApps.forEach((a, s) => { if (a && (!onRadio || onRadio[s] !== a.name || !onRadio.same || !onRadio.same[s])) selected.add(s); });
-  renderApps();
-};
-$("appReadBtn").onclick = () => run("appStatus", async () => {
-  setStatus("appStatus", "Reading the app slots…");
-  onRadio = await withCps(async c => {
-    const names = [], same = [];
+$("appReadBtn").onclick = () => job("Reading the installed apps", { keep: "This only reads. Leave the radio on and the cable in." }, async ctx => {
+  ctx.step("Comparing with the new files.");
+  onRadio = await sessions(ctx, async c => {
+    const out = [];
     for (let s = 0; s < SLOT_COUNT; s++) {
-      const a = newApps[s];
-      const head = await c.readRaw(slotAddr(s), 64);
-      names.push(appHeader(head));
-      // Compare the whole app only when the name matches: cheap enough, and "Only changed" can then skip it.
-      same.push(!!(a && names[s] === a.name && sameBytes(await c.readRaw(slotAddr(s), a.data.length), a.data)));
-      progress("appProg", (s + 1) / SLOT_COUNT);
+      const name = appName(await c.readRaw(slotAddr(s), 64)), a = newApps[s];
+      out.push(name === null ? null : { name, same: a ? a.name === name && sameBytes(await c.readRaw(slotAddr(s), a.data.length), a.data) : undefined });
+      ctx.progress((s + 1) / SLOT_COUNT);
     }
-    names.same = same;
-    return names;
+    return out;
   });
-  progress("appProg", null);
-  rowStatus.fill("");
-  const n = onRadio.filter(Boolean).length;
-  setStatus("appStatus", `${n} apps on the radio.` + (newApps.some(Boolean) ? ` ${onRadio.same.filter(Boolean).length} are already the same as the new ones.` : ""), "ok");
+  newApps.forEach((a, s) => { if (a) { if (onRadio[s] && onRadio[s].same) selected.delete(s); else selected.add(s); } });
   renderApps();
+  const have = onRadio.filter(Boolean).length, todo = [...selected].length, any = newApps.some(Boolean);
+  return { title: `${plural(have, "app")} on the radio`, body: any ? `<p>${todo ? `${todo} of the new files differ or are missing on the radio. They're selected.` : "All of them match the new files. There's nothing to install."}</p>` : "<p>Choose the new apps to compare them with these.</p>" };
 });
-$("appInstallBtn").onclick = () => run("appStatus", async () => {
-  const slots = [...selected].filter(s => newApps[s]).sort((a, b) => a - b);
-  const total = slots.reduce((a, s) => a + newApps[s].data.length, 0) * 2;
-  let done = 0, ok = 0;
-  rowStatus.fill(""); renderApps();
-  slots.forEach(s => appRowStatus(s, '<span class="tag">waiting</span>'));
-  setStatus("appStatus", "Installing… keep the radio on.", "warn");
-  await withCps(async c => {
-    for (const s of slots) {
-      const a = newApps[s];
-      appRowStatus(s, '<span class="tag new">writing</span>');
-      try { await c.send(CPS.APP_ERASE, s, undefined, 20000); }
-      catch (e) {
-        if (e instanceof RadioError && e.code === 2 && s >= 9) { radioSlots = 9; appRowStatus(s, '<span class="tag bad">no slot</span>'); log(`slot ${s}: firmware has 9 slots`); continue; }
-        throw e;
+$("appInstallBtn").onclick = () => install();
+function install() {
+  const slots = [...selected].filter(s => newApps[s]).sort((a, b) => a - b), files = slots.map(s => newApps[s]);
+  if (!slots.length) return;
+  const left = new Map(slots.map((s, i) => [s, files[i]])), bad = [], noSlot = [];
+  const total = files.reduce((n, a) => n + 512 * Math.ceil(a.data.length / 512), 0); let base = 0;
+  const list = () => [...left.values()].map(a => esc(a.name)).join(", ");
+  return job("Installing apps", {
+    keep: "Leave the radio on and the cable in. It shows PROGRAMMING until it's done.",
+    fail: e => ({ title: "Installing stopped partway", body: `<p>${esc(e.message)}</p><p>${slots.length - left.size} of ${slots.length} installed. Still to do: ${list()}.</p><p>The radio works as usual. An unfinished app shows as Empty until you install it.</p>${e.help}`,
+      buttons: [["Install the rest", () => { closeJob(); install(); }, true]] }),
+  }, async ctx => {
+    await sessions(ctx, async c => {
+      for (const [s, a] of [...left]) {
+        ctx.step(`${a.name}, ${slots.length - left.size + 1} of ${slots.length}.`);
+        const size = 512 * Math.ceil(a.data.length / 512); let part = 0, good = true;
+        onRadio[s] = { name: a.name, failed: true };
+        try { good = await installApp(c, s, a.data, n => { part += n; ctx.progress((base + part) / total); }) !== false; }
+        catch (e) { if (e.code === 2 && s >= 9) { noSlot.push(a.name); onRadio[s] = null; left.delete(s); selected.delete(s); base += size; continue; } throw e; }
+        finally { renderApps(); }
+        base += size; left.delete(s);
+        if (good) { onRadio[s] = { name: a.name, same: true }; selected.delete(s); log(`slot ${s}: ${a.file} installed and checked`); } else bad.push(a.name);
+        renderApps();
       }
-      const padded = new Uint8Array(Math.ceil(a.data.length / APP_CHUNK) * APP_CHUNK).fill(0xFF); padded.set(a.data);
-      for (let off = 0; off < padded.length; off += APP_CHUNK) {
-        await c.send(CPS.APP_WRITE, off, padded.subarray(off, off + APP_CHUNK));
-        done += Math.min(APP_CHUNK, a.data.length - off); progress("appProg", done / total);
-      }
-      appRowStatus(s, '<span class="tag new">checking</span>');
-      const back = await c.readRaw(slotAddr(s), a.data.length);
-      done += a.data.length; progress("appProg", done / total);
-      if (!sameBytes(back, a.data)) { appRowStatus(s, '<span class="tag bad">verify failed</span>'); throw new RadioError(`app ${s + 1} (${a.name}): read back differs from the file. Try installing it again.`); }
-      appRowStatus(s, '<span class="tag ok">installed</span>'); ok++;
-      log(`slot ${s}: ${a.file} ${a.data.length} bytes written and verified`);
-      if (onRadio) { onRadio[s] = a.name; if (onRadio.same) onRadio.same[s] = true; }
-      selected.delete(s);
-    }
+    });
+    const n = slots.length - bad.length - noSlot.length;
+    if (n && !bad.length && !noSlot.length) stepDone("apps");
+    return { title: bad.length ? `${plural(bad.length, "app")} couldn't be installed` : noSlot.length && !n ? "This firmware has no slots for these apps" : `${plural(n, "app")} installed`,
+      body: (n ? `<p>${plural(n, "app")} written, read back and checked. The radio is restarting.</p>` : "") +
+        (noSlot.length ? `<p>Skipped: ${noSlot.map(esc).join(", ")}. The radio's firmware has only 9 app slots. Flash Kestrel 1.1 or later, then install them.</p>` : "") +
+        (bad.length ? `<p>These read back wrong three times, so their slots were cleared: ${bad.map(esc).join(", ")}. Check the cable and try them again.</p>` : ""),
+      buttons: noSlot.length ? [["Go to firmware", () => { closeJob(); go("firmware"); }, true]] : [] };
   });
-  progress("appProg", null);
-  const skipped = slots.length - ok;
-  setStatus("appStatus", `${ok} app${ok === 1 ? "" : "s"} installed and checked. The radio restarts.` +
-    (skipped ? ` ${skipped} skipped: this radio's firmware has 9 app slots. Flash v1.1 or later (step 3), then install them.` : ""), skipped ? "warn" : "ok");
-  renderApps();
-});
-renderApps();
+}
 
 // ---------------------------------------------------------------------------------------------
-// 5. Channels
-let chTable = null; // full 1016-record table to write
-function renderChannels(table) {
-  const tb = $("chTable").querySelector("tbody"); tb.innerHTML = "";
+// Channels
+let chTable = null;
+const oldList = () => { try { const s = store.get("oldChannels"); return s ? fromB64(s) : keptOld; } catch (e) { return keptOld; } };
+let keptOld = null;
+const renderOld = () => $("chOldRow").classList.toggle("hidden", !oldList());
+function showChannels(table, from, extra = "", cls = "ok") {
   const rows = [];
-  for (let n = 0; n < table.length / CH_RECORD; n++) {
-    const c = decodeRecord(table.subarray(n * CH_RECORD, n * CH_RECORD + CH_RECORD));
-    if (!c) continue;
-    const txs = c.tx === null ? "off" : c.tx === c.rx ? "" : (c.tx / 1e6).toFixed(5);
-    rows.push(`<tr><td class="num">${n + 1}</td><td>${esc(c.name)}</td><td class="num">${(c.rx / 1e6).toFixed(5)}</td><td class="num">${txs}</td>
-      <td>${toneText(c.txT)} / ${toneText(c.rxT)}</td><td>${c.mode}</td><td>${c.power}</td><td>${c.scan ? "yes" : "no"}</td></tr>`);
+  for (let n = 0; n < CH_SLOTS; n++) {
+    const c = decodeRecord(channelAt(table, n)); if (!c) continue;
+    rows.push(`<tr><td class="num">${n + 1}</td><td>${esc(c.name)}</td><td class="num">${(c.rx / 1e6).toFixed(5)}</td><td class="num">${c.tx === null ? "receive only" : c.tx === c.rx ? "same" : (c.tx / 1e6).toFixed(5)}</td>
+      <td>${c.txT || c.rxT ? `${toneText(c.txT)} / ${toneText(c.rxT)}` : "none"}</td><td>${c.mode}</td><td>${c.power}</td><td>${c.scan ? "yes" : "no"}</td></tr>`);
   }
-  tb.innerHTML = rows.join("");
-  $("chPreview").classList.remove("hidden");
-  return rows.length;
+  chTable = rows.length ? table : null; // an empty list would wipe the radio's channels
+  $("chTable").tBodies[0].innerHTML = rows.join(""); $("chPreview").classList.toggle("hidden", !rows.length);
+  $("chWriteBtn").textContent = `Write ${plural(rows.length, "channel")}`;
+  note("chNote", rows.length ? `<p>${plural(rows.length, "channel")} from ${from}. Check them below before writing.</p>${extra}` : `<p>There are no usable channels in ${from}.</p>${extra}`, rows.length ? cls : "bad");
 }
 $("chFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  chTable = null; $("chPreview").classList.add("hidden"); $("chNotes").innerHTML = ""; setStatus("chStatus", "");
+  chTable = null; $("chPreview").classList.add("hidden");
   try {
-    const u8 = new Uint8Array(await f.arrayBuffer());
-    let table, notes = [], skipped = [], what;
+    const u8 = new Uint8Array(await f.arrayBuffer()), table = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF), from = `<b>${esc(f.name)}</b>`;
     if (/\.csv$/i.test(f.name)) {
-      table = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF);
-      const seen = new Set();
+      const notes = [], skipped = [], seen = new Set();
       for (const x of parseCsv(new TextDecoder().decode(u8))) {
-        const r = csvRowToRecord(x, notes);
-        if (r.skip) { skipped.push(r.skip); continue; }
+        const r = csvRowToRecord(x, notes); if (r.skip) { skipped.push(r.skip); continue; }
         if (seen.has(r.loc)) notes.push(`${r.loc}: listed twice, the last one is used`);
         seen.add(r.loc); table.set(r.rec, (r.loc - 1) * CH_RECORD);
       }
-      what = "CHIRP CSV";
+      const list = (t, a) => a.length ? `<p><b>${t}</b></p><ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+      showChannels(table, from, list("Left out", skipped) + list("Changed to fit the radio", notes) + (seen.size ? "<p>A CSV has no band groups, so these channels will be in every band. A backup keeps them.</p>" : ""), skipped.length || notes.length ? "warn" : "ok");
     } else {
       let bin = u8;
-      if (/\.zip$/i.test(f.name)) { const z = (await readZip(u8)).find(x => x.name.endsWith("radio_channels.bin")); if (!z) throw new Error("no radio_channels.bin in this zip"); bin = z.data; }
-      if (bin.length % CH_RECORD || bin.length > CH_SLOTS * CH_RECORD || !bin.length) throw new Error("not a channel table (radio_channels.bin)");
-      table = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF); table.set(bin);
-      what = "backup";
+      if (/\.zip$/i.test(f.name)) { const z = (await readZip(u8)).find(x => x.name.endsWith("radio_channels.bin")); if (!z) throw new Error("There's no radio_channels.bin in this zip."); bin = z.data; }
+      if (!bin.length || bin.length % CH_RECORD || bin.length > table.length) throw new Error("This isn't a channel backup.");
+      table.set(bin); showChannels(table, from);
     }
-    const n = renderChannels(table);
-    chTable = table;
-    $("chNotes").innerHTML = (skipped.length ? `<p><b>Skipped ${skipped.length}:</b><br>${skipped.map(esc).join("<br>")}</p>` : "") +
-      (notes.length ? `<p><b>Notes:</b><br>${notes.map(esc).join("<br>")}</p>` : "") +
-      (what === "CHIRP CSV" ? "<p>A CSV has no bands: written channels belong to every band, as after a CHIRP upload.</p>" : "");
-    setStatus("chLoadStatus", `${n} channels from the ${what}.`, n ? "ok" : "warn");
-  } catch (err) { setStatus("chLoadStatus", esc(f.name + ": " + err.message), "bad"); }
+  } catch (err) { note("chNote", `<p><b>${esc(f.name)}</b> can't be used: ${esc(err.message)}</p>`, "bad"); }
 };
+function saveOld() { const t = oldList(); if (t) saveFile(`kestrel-old-channels-${stamp()}.zip`, makeZip([{ name: "radio_channels.bin", data: t }, { name: "channels.csv", data: enc(recordsToCsv(t)) }]), "application/zip"); }
+$("chOldSave").onclick = saveOld;
+$("chOldLoad").onclick = () => { const t = oldList(); if (t) showChannels(t, "the radio's old list"); };
 $("chWriteBtn").onclick = async () => {
-  if (!chTable) return;
-  const n = countChannels(chTable);
-  if (!await confirmDialog("Replace the channel list?", `<p>The radio's whole channel list is replaced by these ${n} channels. Channels that aren't in the list end up empty.</p><p>Make a backup first (step 2) if you might want the old list back.</p>`, "Write channels")) return;
-  await run("chStatus", async () => {
-    setStatus("chStatus", "Writing… keep the radio on.", "warn");
-    await withCps(async c => {
-      // The radio erases a 128-channel sector on its first write in a session, so every sector gets at least one
-      // write (an empty record if needed) and slots left empty end up empty. Same as tools/write_channels.py.
-      const sectors = Math.ceil(CH_SLOTS / CH_SECTOR), jobs = [];
-      for (let s = 0; s < sectors; s++) {
-        const idx = [];
-        for (let i = s * CH_SECTOR; i < Math.min(CH_SLOTS, (s + 1) * CH_SECTOR); i++) if (chTable[i * CH_RECORD] !== 0xFF) idx.push(i);
-        jobs.push(...(idx.length ? idx : [s * CH_SECTOR]));
-      }
-      let k = 0;
-      for (const i of jobs) { await c.send(CPS.WRITE, i * CH_RECORD, chTable.subarray(i * CH_RECORD, (i + 1) * CH_RECORD), 4000); if (++k % 8 === 0) progress("chProg", k / jobs.length / 2); }
-      setStatus("chStatus", "Checking…", "warn");
-      const back = await c.readChannels(f => progress("chProg", 0.5 + f / 2));
-      let bad = 0;
-      for (let i = 0; i < CH_SLOTS; i++) {
-        const want = chTable.subarray(i * CH_RECORD, (i + 1) * CH_RECORD), got = back.subarray(i * CH_RECORD, (i + 1) * CH_RECORD);
-        // The radio keeps a channel's TX lock (byte 15 bit 0x80) when a PC write leaves its frequency the same,
-        // so compare the rest.
-        if (want[0] === 0xFF ? got[0] !== 0xFF : !sameBytes(want.subarray(0, 15), got.subarray(0, 15)) || (want[15] & 0x7F) !== (got[15] & 0x7F) || !sameBytes(want.subarray(16), got.subarray(16))) bad++;
-      }
-      progress("chProg", null);
-      if (bad) throw new RadioError(`${bad} channels read back different. Try writing again.`);
-    });
-    setStatus("chStatus", `${n} channels written and checked. The radio restarts.`, "ok");
-  });
+  const t = chTable; if (!t) return;
+  if (await ask("Replace the channel list?", `<p>These ${plural(countChannels(t), "channel")} replace every channel on the radio. The old list is kept in this browser.</p>`, "Write channels")) writeList(t);
 };
-$("chExportBtn").onclick = () => run("chExportStatus", async () => {
-  setStatus("chExportStatus", "Reading channels…");
-  const t = await withCps(c => c.readChannels(f => progress("chExportProg", f)));
-  progress("chExportProg", null);
-  const name = `kestrel-channels-${stamp()}.csv`;
+function writeList(t) {
+  let old = null, touched = false;
+  return job("Writing channels", {
+    fail: e => !touched ? { title: e.message, body: `<p>Nothing was written: the radio's channels are as they were.</p>${e.help || ""}` } :
+      { title: "Writing stopped partway", body: `<p>${esc(e.message)}</p><p>Some channels on the radio are missing for now. Write the list again, or put the old one back: it's kept in this browser.</p>${e.help || ""}`,
+        buttons: [["Write again", () => { closeJob(); writeList(t); }, true], ["Save the old list", saveOld]] },
+  }, async ctx => {
+    let want = t, wrote = false;
+    for (let round = 1; ; round++) {
+      const wrong = await sessions(ctx, async c => {
+        ctx.step(round === 1 ? "Reading the current list." : "Checking what the radio has now.");
+        const now = await c.readChannels(f => ctx.progress(f * 0.3));
+        if (!old) {
+          old = now; want = keepLocks(t, old);
+          if (store.get("chBroken") && oldList()) want = keepLocks(want, oldList());
+        }
+        if (sameBytes(now, want)) return 0;
+        // After a broken write the radio holds half a list: keep the older, whole one.
+        if (!touched && !store.get("chBroken") && countChannels(old)) { keptOld = old; if (!store.set("oldChannels", toB64(old))) saveOld(); }
+        ctx.step("Writing channels."); touched = wrote = true; store.set("chBroken", "1");
+        await writeChannels(c, want, now, f => ctx.progress(0.3 + f * 0.4));
+        ctx.step("Checking them."); const back = await c.readChannels(f => ctx.progress(0.7 + f * 0.3));
+        let n = 0; for (let i = 0; i < CH_SLOTS; i++) if (!sameBytes(channelAt(back, i), channelAt(want, i))) n++;
+        return n;
+      });
+      if (!wrong) break;
+      log(`${wrong} channels read back different, round ${round}`);
+      if (round === 3) throw new RadioError(`${plural(wrong, "channel")} came back different from what was sent.`);
+      ctx.step("Some came back different. Writing them again."); await sleep(4000);
+    }
+    store.del("chBroken"); $("recover").classList.add("hidden"); renderOld();
+    return wrote ? { title: `${plural(countChannels(want), "channel")} written`, body: "<p>Read back and checked. The radio is restarting.</p>" } : { title: "Already up to date", body: "<p>The radio has exactly these channels. Nothing was written.</p>" };
+  });
+}
+$("chExportBtn").onclick = () => job("Saving the channels", { keep: "This only reads. Leave the radio on and the cable in." }, async ctx => {
+  const t = await sessions(ctx, c => { ctx.step("Reading channels."); return c.readChannels(ctx.progress); }), name = `kestrel-channels-${stamp()}.csv`;
   saveFile(name, recordsToCsv(t), "text/csv");
-  setStatus("chExportStatus", `Saved <code>${name}</code> with ${countChannels(t)} channels. The radio restarts.`, "ok");
+  return { title: `${plural(countChannels(t), "channel")} saved`, body: `<p><code>${name}</code> is in your downloads.</p>` };
 });
 
 // ---------------------------------------------------------------------------------------------
-// 6. Settings
-$("brightBtn").onclick = () => run("brightStatus", async () => {
-  const level = parseInt($("brightSel").value, 10);
-  await withCps(async c => {
-    const rec = new Uint8Array(await c.readSettings());
-    rec[BRIGHTNESS_AT] = level;
-    await c.send(CPS.WRITE, SETTINGS_ADDR, rec, 20000);
-    if (!sameBytes(await c.readSettings(), rec)) throw new RadioError("settings read back different");
+// Brightness
+$("brightBtn").onclick = () => { const level = +$("brightSel").value; job("Setting the brightness", {}, async ctx => {
+  await sessions(ctx, async c => {
+    const rec = new Uint8Array(await c.readSettings()); if (rec[BRIGHTNESS_AT] === level) return;
+    ctx.step("Writing the setting."); rec[BRIGHTNESS_AT] = level;
+    await c.send(CPS.WRITE, SETTINGS_ADDR, rec);
+    if (!sameBytes(await c.readSettings(), rec)) throw new RadioError("The setting came back different from what was sent.", "<p>Try again.</p>");
   });
-  setStatus("brightStatus", `Brightness ${["100", "50", "25", "10"][level]} % written and checked. The radio restarts.`, "ok");
-});
-setBusy(false);
+  return { title: `Brightness set to ${["100", "50", "25", "10"][level]} %`, body: "<p>The radio is restarting.</p>" };
+}); };
+
+// ---------------------------------------------------------------------------------------------
+// Start
+document.querySelectorAll(".relTag").forEach(s => { s.textContent = RELEASE.tag; });
+document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => go(b.dataset.page); });
+document.querySelectorAll("[data-go]").forEach(b => { b.onclick = () => { if (b.dataset.go === "backup") { stepDone("check"); } go(b.dataset.go); }; });
+document.querySelectorAll("input[name=kind]").forEach(r => { r.onchange = () => { kind = r.value; store.set("kind", kind); renderKind(); }; });
+$("osSel").value = OS; $("osSel").onchange = showOsHelp; showOsHelp();
+$("connectBtn").onclick = connect;
+$("disconnectBtn").onclick = async () => { const l = link; link = null; renderPort(); if (l && l.close) await l.close(); };
+$("logCopy").onclick = async () => { try { await navigator.clipboard.writeText(`Kestrel flash tool ${RELEASE.tag}\n${navigator.userAgent}\n${$("log").textContent}`); $("logCopy").textContent = "Copied"; } catch (e) { $("logCopy").textContent = "Select the text and copy it"; } setTimeout(() => { $("logCopy").textContent = "Copy log"; }, 2500); };
+if (!SIM && !navigator.serial) {
+  $("noSerial").innerHTML = isSecureContext ? "<p><b>This browser can't use the cable.</b> Open this page in Chrome or Edge on a Windows, Mac, Linux or ChromeOS computer. Phones, tablets and Safari can't do it.</p>"
+    : "<p><b>The browser blocks the cable on this address.</b> Open the page over <code>https</code>, or as a file on this computer.</p>";
+  $("noSerial").classList.remove("hidden"); $("connectBtn").disabled = true;
+}
+if (navigator.serial) navigator.serial.addEventListener("disconnect", e => { if (link && link.port === e.target) link.die(); });
+function recovery(html, label, fn) { $("recover").innerHTML = html; const b = document.createElement("button"); b.textContent = label; b.onclick = fn; const r = document.createElement("div"); r.className = "row"; r.append(b); $("recover").append(r); $("recover").classList.remove("hidden"); }
+if (store.get("flashing")) recovery("<p><b>A flash didn't finish last time.</b> If the radio doesn't start, it can be recovered: put it in flash mode and flash it again.</p>", "Go to firmware", () => go("firmware"));
+else if (store.get("chBroken") && oldList()) recovery("<p><b>Writing channels didn't finish last time.</b> The radio's old list is still kept here.</p>", "Go to channels", () => go("channels"));
+renderKind(); renderApps(); renderOld(); renderPort(); go("check");
 </script>
 <script>
 // ---------------------------------------------------------------------------------------------
-// Simulated radio for testing the page without hardware: open the page with ?sim.
+// Simulated radio, for testing the page without hardware: open it with ?sim.
 "use strict";
+const soon = (() => { const ch = new MessageChannel(), q = []; ch.port1.onmessage = () => q.shift()(); return fn => { q.push(fn); ch.port2.postMessage(0); }; })();
 class SimRadio {
   constructor() {
     this.nor = new Uint8Array(0x200000).fill(0xFF);
     this.channels = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF);
-    this.settings = new Uint8Array(SETTINGS_BYTES).map((_, i) => i);
-    this.vfo = new Uint8Array(64).fill(0x11);
+    this.settings = new Uint8Array(SETTINGS_BYTES).map((_, i) => i); this.vfo = new Uint8Array(64).fill(0x11);
     this.stockMem = new Uint8Array(0x10000).map((_, i) => (i * 7 + 3) & 0xFF);
-    this.locks = new Uint16Array(CH_SLOTS).fill(0xFFFF); this.firmware = null; this.reboots = 0; this.cps = false; this.rx = []; this.sectorsErased = new Set(); this.appSlot = null;
-    this.ch = { HEADER: 0xA6 };
+    this.locks = new Uint16Array(CH_SLOTS).fill(0xFFFF);
+    this.boots = true; this.firmware = null; this.idleResets = 0; this.rx = []; this.erased = new Set(); this.packets = 0; this.startAt = 0;
   }
-  get mode() { return $("simMode").value; }
-  set mode(v) { $("simMode").value = v; }
-  reset(to) { this.cps = false; this.rx = []; this.reboots++; if (to) this.mode = to; }
+  get mode() { return $("simMode").value; } set mode(v) { $("simMode").value = v; }
+  restart(to) { this.cps = false; this.rx = []; this.startAt = performance.now() + 1500; if (to) this.mode = to; }
   input(bytes, reply) {
-    const m = this.mode;
-    if (m === "off") return;
+    const fault = $("simFault").value, m = this.mode;
+    if (fault === "off" && ++this.packets > 40) { this.mode = "off"; $("simFault").value = ""; this.cps = false; return; }
+    if (fault === "hang" && this.cps && ++this.packets > 40) { $("simFault").value = ""; this.restart(); return; }
+    if (m === "off" || (m !== "boot" && !this.boots) || performance.now() < this.startAt) return;
     for (const b of bytes) this.rx.push(b);
-    if (m === "boot") return this.boot(reply);
-    if (m === "stock") return this.stock(reply);
-    return this.kestrel(reply);
+    return m === "boot" ? this.boot(reply) : m === "stock" ? this.stock(reply) : this.kestrel(reply);
   }
-  // KDH bootloader
   boot(reply) {
     while (this.rx.length) {
       if (this.rx[0] !== 0xAA) { this.rx.shift(); continue; }
-      if (this.rx.length < 5) return;
-      const n = this.rx[3] << 8 | this.rx[4];
-      if (this.rx.length < 8 + n) return;
-      const f = this.rx.splice(0, 8 + n), body = Uint8Array.from(f.slice(1, 5 + n));
-      const ok = (f[5 + n] << 8 | f[6 + n]) === crc16(body);
-      const [cmd, args] = body, data = body.subarray(4);
+      if (this.rx.length < 5) return; const n = this.rx[3] << 8 | this.rx[4]; if (n > 1024) { this.rx.shift(); continue; } if (this.rx.length < 8 + n) return;
+      const f = this.rx.splice(0, 8 + n), body = Uint8Array.from(f.slice(1, 5 + n)), [cmd, args] = body, data = body.subarray(4);
       const answer = (c, a) => { const b = Uint8Array.of(c, a, 0, 0), k = crc16(b); reply(concat([Uint8Array.of(0xAA), b, Uint8Array.of(k >> 8, k & 0xFF, 0xEF)])); };
-      if (!ok) { answer(0xE2, 0); continue; }
-      if (cmd === 0x01) { this.bootOk = new TextDecoder().decode(data) === "BOOTLOADER"; this.pkgs = 0; this.image = []; answer(cmd, this.bootOk ? 6 : 0xE1); }
-      else if (!this.bootOk) answer(0xE1, 0);
-      else if (cmd === 0x04) { this.pkgs = data[0]; answer(cmd, 6); }
-      else if (cmd === 0x03) { if (args !== (this.image.length & 0xFF) || data.length !== 1024) { answer(0xE2, 0); continue; } this.image.push(data.slice()); answer(cmd, 6); }
-      else if (cmd === 0x45) { this.firmware = concat(this.image); answer(cmd, 6); setTimeout(() => this.reset("kestrel"), 5); }
+      if ((f[5 + n] << 8 | f[6 + n]) !== crc16(body)) answer(0xE2, 0);
+      else if (cmd === 0x01) { this.ready = new TextDecoder().decode(data) === "BOOTLOADER"; answer(this.ready ? 1 : 0xE1, this.ready ? 6 : 0); }
+      else if (!this.ready) answer(0xE1, 0);
+      else if (cmd === 0x04) { this.boots = false; this.image = []; this.pkgs = data[0]; answer(cmd, 6); }
+      else if (cmd === 0x03) { if (args === this.image.length - 1 && sameBytes(data, this.image[args])) answer(cmd, 6); else if (args !== this.image.length || data.length !== 1024) answer(0xE2, 0); else { this.image.push(data.slice()); answer(cmd, 6); } }
+      else if (cmd === 0x45) { if (this.image.length === this.pkgs) { this.firmware = concat(this.image); this.boots = true; } answer(cmd, 6); this.restart("kestrel"); }
       else answer(0xE5, 0);
     }
   }
-  // Stock firmware: CHIRP-style ident, magics, then 'R' reads.
   stock(reply) {
-    const s = String.fromCharCode(...this.rx);
-    if (s.includes("PROGRAMBFNORMALU")) { this.rx = []; this.stockOn = true; return reply(Uint8Array.of(6)); }
+    if (String.fromCharCode(...this.rx).includes("PROGRAMBFNORMALU")) { this.rx = []; this.stockOn = true; return reply(Uint8Array.of(6)); }
     if (!this.stockOn) { if (this.rx.length > 64) this.rx = []; return; }
     while (this.rx.length) {
       const b = this.rx[0];
-      if (b === 0x46) { this.rx.shift(); reply(enc("5RHNRF B        ").subarray(0, 16)); }
-      else if (b === 0x4D) { this.rx.shift(); reply(enc("V0.07 FACTORY  ").subarray(0, 15)); }
+      if (b === 0x46) { this.rx.shift(); reply(enc("SIMULATED RADIO ")); } else if (b === 0x4D) { this.rx.shift(); reply(enc("SIMULATED      ")); }
       else if (b === 0x53) { if (this.rx.length < 25) return; this.rx.splice(0, 25); reply(Uint8Array.of(6)); }
-      else if (b === 0x52) { if (this.rx.length < 4) return; const [, hi, lo, n] = this.rx.splice(0, 4); const a = hi << 8 | lo;
-        reply(concat([Uint8Array.of(0x57, hi, lo, n), stockCrypt(this.stockMem.subarray(a, a + n))])); }
+      else if (b === 0x52) { if (this.rx.length < 4) return; const [, hi, lo, n] = this.rx.splice(0, 4), a = hi << 8 | lo; reply(concat([Uint8Array.of(0x52, hi, lo, n), stockCrypt(this.stockMem.subarray(a, a + n))])); }
       else this.rx.shift();
     }
   }
-  // Kestrel programming port
   kestrel(reply) {
     if (!this.cps) {
-      const s = String.fromCharCode(...this.rx), i = s.indexOf("PROGRAMBF-5RH");
-      if (i < 0) { if (this.rx.length > 64) this.rx.splice(0, this.rx.length - 16); return; }
-      this.rx.splice(0, i + 13); this.cps = true; this.sectorsErased.clear(); this.appSlot = null; this.touch();
-      reply(Uint8Array.of(6));
+      const i = String.fromCharCode(...this.rx).indexOf("PROGRAMBF-5RH"); if (i < 0) { this.rx.splice(0, this.rx.length - 16); return; }
+      this.rx.splice(0, i + 13); this.cps = true; this.erased.clear(); this.slot = null; reply(Uint8Array.of(6));
     }
+    this.touch();
     while (this.rx.length) {
       if (this.rx[0] !== 0xA6) { this.rx.shift(); continue; }
-      if (this.rx.length < 6) return;
-      const len = this.rx[4] << 8 | this.rx[5];
-      if (this.rx.length < 8 + len) return;
-      const f = this.rx.splice(0, 8 + len), body = Uint8Array.from(f.slice(1, 6 + len));
-      this.touch();
-      const cmd = body[0], addr = body[1] << 8 | body[2], data = body.subarray(5);
-      const send = (c, a, d = new Uint8Array(0)) => { const b = concat([Uint8Array.of(c, a >> 8, a & 0xFF, d.length >> 8, d.length & 0xFF), d]), k = crc16(b); reply(concat([Uint8Array.of(0xA6), b, Uint8Array.of(k >> 8, k & 0xFF)])); };
-      const err = code => send(0xEE, addr, Uint8Array.of(code));
-      if ((f[6 + len] << 8 | f[7 + len]) !== crc16(body)) { err(1); continue; }
-      const slots = this.mode === "kestrel9" ? 9 : 16;
-      if (cmd === 0x52) {
-        if (addr < 0x8000 && addr % 32 === 0 && addr / 32 < CH_SLOTS) send(cmd, addr, this.channels.subarray(addr, addr + 32));
-        else if (addr === 0x8000) send(cmd, addr, this.vfo);
-        else if (addr === 0x9000) send(cmd, addr, this.settings);
-        else err(2);
-      } else if (cmd === 0x57) {
-        if (addr < 0x8000 && addr % 32 === 0 && data.length === 32) {
-          const sec = Math.floor(addr / 32 / CH_SECTOR);
-          if (!this.sectorsErased.has(sec)) { // like storage.rs: note locked channels, then erase the sector
-            this.sectorsErased.add(sec);
-            for (let i = sec * CH_SECTOR; i < (sec + 1) * CH_SECTOR; i++) this.locks[i] = this.channels[i * 32 + 15] & 0x80 ? this.channels[i * 32] | this.channels[i * 32 + 1] << 8 : 0xFFFF;
-            this.channels.fill(0xFF, sec * CH_SECTOR * 32, (sec + 1) * CH_SECTOR * 32);
-          }
-          this.channels.set(data, addr);
-          if (this.locks[addr / 32] === (data[0] | data[1] << 8)) this.channels[addr + 15] |= 0x80;
-          send(cmd, addr);
-        } else if (addr === 0x9000 && data.length === SETTINGS_BYTES) { this.settings = data.slice(); send(cmd, addr); }
-        else err(2);
-      } else if (cmd === 0x41) {
-        if (addr >= slots) { err(2); continue; }
-        this.nor.fill(0xFF, slotAddr(addr), slotAddr(addr) + SLOT_SIZE); this.appSlot = addr; setTimeout(() => send(cmd, addr), 30);
-      } else if (cmd === 0x61) {
-        if (this.appSlot === null || addr % 512 || data.length !== 512) { err(2); continue; }
-        this.nor.set(data, slotAddr(this.appSlot) + addr); send(cmd, addr);
-      } else if (cmd === 0x44) { const a = addr * 64; send(cmd, addr, this.nor.subarray(a, a + 64)); }
-      else if (cmd === 0x45) { send(cmd, addr); setTimeout(() => this.reset(), 5); }
-      else err(3);
+      if (this.rx.length < 6) return; const len = this.rx[4] << 8 | this.rx[5]; if (len > 512) { this.rx.splice(0, 6); continue; } if (this.rx.length < 8 + len) return;
+      const f = this.rx.splice(0, 8 + len), body = Uint8Array.from(f.slice(1, 6 + len)), cmd = body[0], addr = body[1] << 8 | body[2], data = body.subarray(5);
+      const send = (c, d = NONE) => { const b = concat([Uint8Array.of(c, addr >> 8, addr & 0xFF, d.length >> 8, d.length & 0xFF), d]), k = crc16(b); reply(concat([Uint8Array.of(0xA6), b, Uint8Array.of(k >> 8, k & 0xFF)])); };
+      const err = code => send(0xEE, Uint8Array.of(code)), chan = addr < 0x8000 && addr % 32 === 0 && addr / 32 < CH_SLOTS;
+      if ((f[6 + len] << 8 | f[7 + len]) !== crc16(body)) err(1);
+      else if (cmd === 0x52) { if (chan) send(cmd, this.channels.slice(addr, addr + 32)); else if (addr === 0x8000) send(cmd, this.vfo); else if (addr === 0x9000) send(cmd, this.settings); else err(2); }
+      else if (cmd === 0x57 && chan && data.length === 32) { this.writeChannel(addr, data); send(cmd); }
+      else if (cmd === 0x57 && addr === 0x9000 && data.length === SETTINGS_BYTES) { this.settings = data.slice(); send(cmd); }
+      else if (cmd === 0x41) { if (addr >= (this.mode === "kestrel9" ? 9 : 16)) { err(2); continue; } this.nor.fill(0xFF, slotAddr(addr), slotAddr(addr) + SLOT_SIZE); this.slot = addr; send(cmd); }
+      else if (cmd === 0x61 && this.slot !== null && addr % 512 === 0 && data.length === 512) { const at = slotAddr(this.slot) + addr; data.forEach((b, i) => { this.nor[at + i] &= b; }); send(cmd); }
+      else if (cmd === 0x44) send(cmd, this.nor.slice(addr * 64, addr * 64 + 64));
+      else if (cmd === 0x45) { send(cmd); this.restart(); return; }
+      else err(cmd === 0x57 || cmd === 0x61 ? 2 : 3);
     }
   }
-  // The real radio restarts after 2 s without a byte in a programming session.
-  touch() { clearTimeout(this.idle); this.idle = setTimeout(() => { if (this.cps) { log("SIM: idle 2 s in programming mode, radio restarted"); this.idleResets = (this.idleResets || 0) + 1; this.reset(); } }, 2000); }
+  // As the firmware does it: the first write to a sector notes its locked channels and erases it.
+  writeChannel(addr, data) {
+    const sec = Math.floor(addr / 4096), c = this.channels;
+    if (!this.erased.has(sec)) { this.erased.add(sec); for (let i = sec * 128; i < Math.min(CH_SLOTS, sec * 128 + 128); i++) this.locks[i] = c[i * 32 + 15] & 0x80 ? c[i * 32] | c[i * 32 + 1] << 8 : 0xFFFF; c.fill(0xFF, sec * 4096, sec * 4096 + 4096); }
+    data.forEach((b, i) => { c[addr + i] &= b; });
+    if (this.locks[addr / 32] === (data[0] | data[1] << 8)) c[addr + 15] |= 0x80;
+  }
+  touch() { clearTimeout(this.idle); this.idle = setTimeout(() => { if (this.cps) { this.idleResets++; this.restart(); } }, 2000); }
 }
 class SimLink extends Link {
-  constructor() { super(); this.radio = window.simRadio; }
-  async write(u8) { const r = this.radio; setTimeout(() => r.input(u8, d => setTimeout(() => this.feed(d), 1)), 1); }
+  constructor() { super(); this.info = {}; this.count = 0; }
+  spoil(u8) { if ($("simFault").value !== "noise" || Math.random() > 0.04) return u8; const o = u8.slice(); o[Math.floor(Math.random() * o.length)] ^= 0x10; return o; }
+  async write(u8) {
+    if (this.dead) throw new LinkLost();
+    if ($("simFault").value === "pull" && ++this.count > 40) { $("simFault").value = ""; this.die(); throw new LinkLost(); }
+    const sent = this.spoil(u8); soon(() => simRadio.input(sent, d => soon(() => this.feed(this.spoil(d)))));
+  }
 }
-if (SIM) {
-  $("simBar").classList.remove("hidden");
-  window.simRadio = new SimRadio();
-  $("simMode").value = "kestrel";
-}
+if (SIM) { $("sim").classList.remove("hidden"); window.simRadio = new SimRadio(); }
 </script>
 </body>
 </html>
