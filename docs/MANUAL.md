@@ -1,6 +1,6 @@
 # Kestrel user manual
 
-For Kestrel v1.1.1 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+For Kestrel v1.1.2 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
 the main screen, the keys, scanning, every setting and all sixteen apps. Installing the firmware is
 in [INSTALL.md](INSTALL.md).
 
@@ -198,8 +198,8 @@ On the VFO, UP / DOWN move by the tuning step; hold to keep going. On a channel 
 or previous programmed channel in the band selection.
 
 The **tuning step** is one of 2.5, 5, 6.25, 8.33, 10, 12.5, 20, 25, 50 and 100 kHz (hold **1**, or
-the Step tile). 8.33 kHz follows the airband channel grid. Each side has its own step. Up to v1.1.1 the
-radio goes back to 10 kHz when it's turned on; later releases keep the step.
+the Step tile). 8.33 kHz follows the airband channel grid. Each side has its own step. The radio
+keeps the steps when it's turned off (up to v1.1.1 they went back to 10 kHz).
 
 ### Two sides: A and B
 

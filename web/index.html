@@ -314,7 +314,7 @@ summary { cursor: pointer; font-weight: 600; }
     <p>How far UP and DOWN move the frequency on the VFO. Each side has its own step. On a channel they go to the next channel, so
       channels don't have a step.</p>
     <div class="row"><label for="stepA">Side A</label><select id="stepA"></select><label for="stepB">Side B</label><select id="stepB"></select></div>
-    <div class="row"><button id="stepBtn" class="main">Set step</button><button id="stepRead">Read from radio</button><span class="soft small">Needs a Kestrel release after v1.1.1.</span></div>
+    <div class="row"><button id="stepBtn" class="main">Set step</button><button id="stepRead">Read from radio</button><span class="soft small">Needs Kestrel v1.1.2 or later.</span></div>
   </div>
   <div class="block"><h3>Screen brightness</h3>
     <p>For a screen that was set too dark to read. Needs Kestrel 1.1 or later.</p>
@@ -377,10 +377,10 @@ summary { cursor: pointer; font-weight: 600; }
 "use strict";
 // Release this page installs from GitHub. Update with each release (tag + release/SHA256SUMS).
 const RELEASE = {
-  tag: "v1.1.1",
+  tag: "v1.1.2",
   repo: "polystirenman/UV-5RM-Kestrel",
   sums: {
-    "firmware.BF": "63e109381fc7b68b921ed326329d751c18752a8a25d4505b38fc372e0956289e",
+    "firmware.BF": "9cf420fe899fcd77c83485e4e1eb0d032bda97d2003ab7d9bcc305e8d248c4a6",
     "apps/0-settings.app": "ea984a78592e4ff4550cd72c12279a8843330df574c4ecb1248e86bf324a53a6",
     "apps/1-channels.app": "f1509de21be246d2e89758aaafaa6926c7053e8af5e5c2e4bb0b42c410a84b98",
     "apps/2-locator.app": "7c03092f98e6b79d9dd19e1b6c97f00200df34e2041cdb93463ca1c6fafabae6",
@@ -1688,7 +1688,7 @@ $("chExportBtn").onclick = () => job("Saving the channels", { keep: "This only r
 for (const id of ["stepA", "stepB"]) $(id).innerHTML = '<option value="">No change</option>' + STEPS.map((s, i) => `<option value="${i + 1}">${s} kHz${s === "8.33" ? " (airband)" : ""}</option>`).join("");
 async function readSteps(c) {
   const v = (await c.send(CPS.READ, VFO_ADDR)).data, s = STEP_AT.map(i => v[i]);
-  if (v.length !== 64 || s.includes(0)) throw new RadioError("This firmware doesn't keep the tuning step", "<p>Nothing was changed. The radio goes back to 10 kHz each time it's turned on. A Kestrel release after v1.1.1 keeps the step.</p>");
+  if (v.length !== 64 || s.includes(0)) throw new RadioError("This firmware doesn't keep the tuning step", "<p>Nothing was changed. The radio goes back to 10 kHz each time it's turned on. Kestrel v1.1.2 and later keep the step: flash it on the Firmware page.</p>");
   if (s.some(x => x > STEPS.length)) throw new RadioError("The radio hasn't saved its VFO yet", "<p>Nothing was changed. On the radio, switch to the VFO, hold 1 and press UP. Then try again.</p>");
   return v;
 }
