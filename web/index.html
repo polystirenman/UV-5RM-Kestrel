@@ -232,7 +232,7 @@ summary { cursor: pointer; font-weight: 600; }
 <section class="page" id="page-firmware">
   <h2>Flash the firmware</h2>
   <p class="lead">Writing takes about ten seconds. If it's interrupted, the radio can be flashed again: the part that does the
-    flashing is never overwritten.</p>
+    flashing is never overwritten. Once the new firmware runs, the Settings app is installed with it.</p>
   <div class="block">
     <h3>Choose the firmware</h3>
     <div class="pick"><label><input type="radio" name="fwSrc" value="github" checked> <span>Kestrel <span class="relTag"></span> from GitHub</span></label>
@@ -263,7 +263,7 @@ summary { cursor: pointer; font-weight: 600; }
 
 <section class="page" id="page-apps">
   <h2>Install the apps</h2>
-  <p class="lead">Flashing doesn't touch the apps, so install or update them afterwards. Each app is read back and checked. One that's
+  <p class="lead">Flashing adds only Settings, so install or update the other apps here. Each app is read back and checked. One that's
     interrupted shows as Empty on the radio and never runs half-written.</p>
   <div class="block">
     <h3>Choose the apps</h3>
@@ -277,8 +277,8 @@ summary { cursor: pointer; font-weight: 600; }
     <h3>Install</h3>
     <div class="row"><button id="appReadBtn">See what's installed</button><button id="appAllBtn">Select all</button><button id="appNoneBtn">Select none</button></div>
     <div class="row"><label><input type="checkbox" id="appKeep" checked> Keep the order of the apps on the radio</label></div>
-    <p class="soft small"><b>Tip:</b> keep Settings first in the app list, so <b>MENU</b>, then <b>1</b> always opens it. If it isn't first on
-      your radio, untick the box and install all the apps again: that puts them back in the usual order, with Settings first.</p>
+    <p class="soft small"><b>Settings is always installed, first in the app list</b>, so <b>MENU</b>, then <b>1</b> opens it. You need it to
+      set up the radio. If another app is first now, it moves to another place.</p>
     <div class="table"><table id="appTable"><thead><tr><th></th><th>App</th><th>On the radio</th><th>New file</th></tr></thead><tbody></tbody></table></div>
     <div class="row"><button id="appInstallBtn" class="main" disabled>Install apps</button></div>
   </div>
@@ -668,11 +668,26 @@ function parseApp(d) {
   }
   return appName(d);
 }
+// Settings always goes in the first slot. names: what each slot holds now. -> names as they'll be then; old: the slot Settings
+// leaves; dest: where the app that's first now can go, or -1 if it needn't or can't be kept. taken: slots that get another app.
+const isSettings = n => !!n && /^settings$/i.test(n);
+function settingsFirst(names, taken = []) {
+  const now = names[0], out = names.slice(); let old = -1, dest = -1;
+  if (now === undefined || isSettings(now)) return { names, old, dest };
+  old = names.findIndex(isSettings); if (old > 0) out[old] = null; out[0] = "Settings";
+  if (now !== null && names.indexOf(now, 1) < 0) {
+    dest = old > 0 && !taken[old] ? old : names.findIndex((n, s) => s > 0 && n === null && !taken[s]);
+    if (dest > 0) out[dest] = now;
+  }
+  return { names: out, old, dest };
+}
 // Where each new app goes when the radio's owner has changed the order. apps: by slot, {name, release, home}; names: what each
-// slot on the radio holds, or null. Release apps go where the radio already has them. One it doesn't have goes to its usual
-// slot, or to an empty one if that's taken. Other files stay in the slot their file name gives.
+// slot on the radio holds, or null. Settings goes first. Other release apps go where the radio already has them. One it doesn't
+// have goes to its usual slot, or to an empty one if that's taken. Other files stay in the slot their file name gives.
 function placeApps(apps, names) {
-  const out = apps.map(a => a && !a.release ? a : null); let rest = apps.filter(a => a && a.release).sort((a, b) => a.home - b.home);
+  const own = apps.find(a => a && isSettings(a.name)); if (own) names = settingsFirst(names).names;
+  const out = apps.map(a => a && !a.release && a !== own ? a : null); if (own) out[0] = own;
+  let rest = apps.filter(a => a && a.release && a !== own).sort((a, b) => a.home - b.home);
   const put = pick => { rest = rest.filter(a => { const s = pick(a); if (s < 0) return true; out[s] = a; return false; }); };
   put(a => names[a.home] === a.name && !out[a.home] ? a.home : -1);
   put(a => names.findIndex((n, s) => n === a.name && !out[s]));
@@ -680,6 +695,14 @@ function placeApps(apps, names) {
   put(a => names.findIndex((n, s) => n === null && !out[s]));
   put(a => !out[a.home] ? a.home : out.indexOf(null));
   return out;
+}
+// Reads an installed app back as a file. null: it's damaged or made for another firmware, so it can't run anyway.
+async function readApp(c, slot) {
+  const head = await c.readRaw(slotAddr(slot), 108), dv = new DataView(head.buffer, head.byteOffset, head.byteLength); let end = 108;
+  for (let i = 0; i < Math.min(head[8], 4); i++) end = Math.max(end, dv.getUint32(28 + 20 * i, true) + dv.getUint32(32 + 20 * i, true));
+  if (end > SLOT_SIZE) return null;
+  const data = await c.readRaw(slotAddr(slot), end);
+  try { parseApp(data); return data; } catch (e) { return null; }
 }
 // The first 512 bytes hold the header, and go in last: until they do, the radio shows the slot as Empty, so an
 // install that breaks off can't leave a half-written app that looks whole.
@@ -1387,7 +1410,8 @@ function flash(f) {
         <ul><li><b>Main screen:</b> it worked. Carry on with the apps.</li><li><b>Black:</b> turn it off, then on without holding any button. If it stays black, put it in flash mode and flash again.</li></ul>`, buttons: [next, ["Flash again", () => { closeJob(); flash(f); }]] };
     }
     kind = "kestrel"; store.set("kind", kind); renderKind(); stepDone("firmware");
-    return { title: "The new firmware is running", body: "<p>The radio started and answered. Now install the apps.</p>", buttons: [next] };
+    ctx.step("The firmware is running. Installing the Settings app."); ctx.progress(0);
+    return { title: "The new firmware is running", body: `<p>The radio started and answered.</p>${await installSettings(ctx)}`, buttons: [next] };
   });
 }
 
@@ -1399,10 +1423,12 @@ let newApps = new Array(SLOT_COUNT).fill(null); // {name, file, data, release}
 let onRadio = new Array(SLOT_COUNT).fill(undefined); // undefined: not read; null: empty; else {name, same}
 const selected = new Set();
 async function addApp(path, data, notes) {
-  const file = path.split("/").pop(), m = /^(\d+)-.*\.app$/i.exec(file), slot = m ? +m[1] : -1;
+  const file = path.split("/").pop(), m = /^(\d+)-.*\.app$/i.exec(file); let slot = m ? +m[1] : -1;
   if (slot < 0 || slot >= SLOT_COUNT) { notes.push(`${file}: the name has to start with its slot, 0 to 15, like 8-fm-radio.app`); return; }
   try {
     const name = parseApp(data);
+    if (isSettings(name)) slot = 0;
+    else if (slot === 0) { notes.push(`${file}: the first place, slot 0, is kept for Settings. Start the file name with another number`); return; }
     if (newApps[slot]) notes.push(`${file}: replaces ${newApps[slot].file}, which has the same slot`);
     newApps[slot] = { name, file, data, home: slot, release: RELEASE.sums["apps/" + file] === await sha256(data) }; selected.add(slot);
   } catch (e) { notes.push(`${file}: ${e.message}`); }
@@ -1411,8 +1437,9 @@ async function addApp(path, data, notes) {
 function arrange(names) {
   const picked = new Set([...selected].map(s => newApps[s])); newApps = placeApps(newApps, $("appKeep").checked ? names : []);
   selected.clear(); newApps.forEach((a, s) => { if (a && picked.has(a)) selected.add(s); });
-  return newApps.filter((a, s) => a && a.home !== s).length;
+  return newApps.filter((a, s) => a && a.home !== s && names[s] === a.name && $("appKeep").checked).length;
 }
+const addSettings = async notes => addApp("0-settings.app", await download("apps/0-settings.app"), notes);
 async function followOrder(c) {
   const names = []; for (let s = 0; s < SLOT_COUNT; s++) names.push(appName(await c.readRaw(slotAddr(s), 64)));
   return { names, moved: arrange(names) };
@@ -1441,15 +1468,18 @@ $("appFile").onchange = async e => {
       else await addApp(f.name, u8, notes);
     } catch (err) { notes.push(`${f.name}: ${err.message}`); }
   }
-  const n = newApps.filter(Boolean).length;
-  note("appNote", `<p>${n ? plural(n, "app") + " ready." : "No usable apps in there."}</p>` + (notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""), !n ? "bad" : notes.length ? "warn" : "ok");
+  const n = newApps.filter(Boolean).length; let extra = "";
+  if (n && !newApps[0]) try { await addSettings(notes); extra = ` Settings ${RELEASE.tag} is added: every radio needs it.`; } catch (err) { notes.push(`Settings isn't among these files, and downloading it failed: ${err.message}`); }
+  note("appNote", `<p>${n ? plural(n, "app") + " ready." + extra : "No usable apps in there."}</p>` + (notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""), !n ? "bad" : notes.length ? "warn" : "ok");
   renderApps();
 };
+const settingsDone = () => !newApps[0] || !!(onRadio[0] && onRadio[0].same); // Settings isn't a choice: it's installed unless the radio is known to have it
 function renderApps() {
+  if (!settingsDone()) selected.add(0);
   $("appTable").tBodies[0].innerHTML = APP_LABELS.map((label, s) => {
     const a = newApps[s], r = onRadio[s];
-    return `<tr><td><input type="checkbox" data-slot="${s}" aria-label="Install ${esc(a ? a.name : label)}" ${a ? "" : "disabled"} ${selected.has(s) ? "checked" : ""}></td>
-      <td class="num">${s + 1}. ${esc(a ? a.name : r ? r.name : label)}</td>
+    return `<tr><td><input type="checkbox" data-slot="${s}" aria-label="Install ${esc(a ? a.name : label)}" ${a && s ? "" : "disabled"} ${selected.has(s) ? "checked" : ""}></td>
+      <td class="num">${s + 1}. ${esc(a ? a.name : r ? r.name : label)}${s ? "" : ' <span class="soft">always first</span>'}</td>
       <td>${r === undefined ? '<span class="soft">not read</span>' : r === null ? '<span class="soft">Empty</span>' : r.failed ? '<span class="wrong">not installed</span>' : r.same ? '<span class="good">up to date</span>' : a && r.same === false ? `<span class="careful">${r.name === a.name ? "different version" : esc(r.name) + ", another app"}</span>` : esc(r.name)}</td>
       <td>${a ? `${esc(a.file)}${a.release ? "" : ' <span class="careful">not a release file</span>'}` : '<span class="soft">none</span>'}</td></tr>`;
   }).join("");
@@ -1461,9 +1491,9 @@ $("appAllBtn").onclick = () => { newApps.forEach((a, s) => { if (a) selected.add
 $("appNoneBtn").onclick = () => { selected.clear(); renderApps(); };
 $("appReadBtn").onclick = () => job("Reading the installed apps", { keep: "This only reads. Leave the radio on and the cable in." }, async ctx => {
   ctx.step("Comparing with the new files.");
-  let moved = 0;
+  let moved = 0, first = null;
   onRadio = await sessions(ctx, async c => {
-    const out = [], order = await followOrder(c); moved = order.moved;
+    const out = [], order = await followOrder(c); moved = order.moved; first = order.names[0];
     for (let s = 0; s < SLOT_COUNT; s++) {
       const name = order.names[s], a = newApps[s];
       out.push(name === null ? null : { name, same: a ? a.name === name && sameBytes(await c.readRaw(slotAddr(s), a.data.length), a.data) : undefined });
@@ -1474,44 +1504,95 @@ $("appReadBtn").onclick = () => job("Reading the installed apps", { keep: "This 
   newApps.forEach((a, s) => { if (a) { if (onRadio[s] && onRadio[s].same) selected.delete(s); else selected.add(s); } });
   renderApps();
   const have = onRadio.filter(Boolean).length, todo = [...selected].length, any = newApps.some(Boolean);
-  return { title: `${plural(have, "app")} on the radio`, body: any ? `<p>${todo ? `${todo} of the new files differ or are missing on the radio. They're selected.` : "All of them match the new files. There's nothing to install."}</p>${orderText(moved)}` : "<p>Choose the new apps to compare them with these.</p>" };
+  return { title: `${plural(have, "app")} on the radio`, body: any ? `<p>${todo ? `${todo} of the new files differ or are missing on the radio. They're selected.` : "All of them match the new files. There's nothing to install."}</p>${newApps[0] && !isSettings(first) ? `<p>Settings isn't first on this radio. Installing puts it there${first === null ? "" : `, and moves ${esc(first)} to another place`}.</p>` : ""}${orderText(moved)}` : "<p>Choose the new apps to compare them with these.</p>" };
 });
 $("appInstallBtn").onclick = () => install();
-// again: the rest of an install that broke off. The order is settled then, and the unfinished app's slot looks empty.
-function install(again) {
-  const picked = () => [...selected].filter(s => newApps[s]).sort((a, b) => a - b); let slots = picked(), settled = !!again, moved = 0;
-  const files = slots.map(s => newApps[s]);
-  if (!slots.length) return;
-  let left = new Map(slots.map((s, i) => [s, files[i]])); const bad = [], noSlot = [];
-  const total = files.reduce((n, a) => n + 512 * Math.ceil(a.data.length / 512), 0); let base = 0;
-  const list = () => [...left.values()].map(a => esc(a.name)).join(", ");
+// One install. want: the slots to write. Until it's settled, nothing has been written and the order can still change; after that,
+// left holds what's still to do, so an install that broke off carries on where it was.
+const newInstall = (want, replace = false) => ({ want, replace, settled: false, left: new Map([...want].filter(s => newApps[s]).map(s => [s, newApps[s]])), carry: -1, hidden: null, clear: -1, moved: 0, text: "" });
+const noRoom = (name, why) => Object.assign(new RadioError(`There's no room to keep ${name}`, ""), { keeps: name, why });
+async function settle1(c, st) {
+  const { names, moved } = await followOrder(c), own = newApps[0], want = st.want; let carry = -1, app = null, clear = -1, text = "";
+  if (own) {
+    const now = names[0], there = isSettings(now) && sameBytes(await c.readRaw(slotAddr(0), 108), own.data.subarray(0, 108));
+    if (!there) want.add(0); else if (st.auto) want.delete(0);
+    if (!isSettings(now)) {
+      const old = names.findIndex(isSettings); if (old > 0) clear = old;
+      if (now !== null || old > 0) text = `<p>Settings is now first in the list.`;
+      if (now !== null && names.indexOf(now, 1) < 0) {
+        const at = newApps.findIndex((a, s) => s > 0 && a && a.name === now && (want.has(s) || names[s] === null || isSettings(names[s])));
+        if (at > 0) { want.add(at); text += ` ${esc(now)} moved to place ${at + 1}.`; }
+        else {
+          const { dest } = settingsFirst(names, newApps.map((a, s) => !!a && want.has(s))), data = await readApp(c, 0);
+          if (data && dest > 0) { carry = dest; app = { name: now, file: "from the radio", data, home: dest, release: false }; text += ` ${esc(now)} moved to place ${dest + 1}.`; }
+          else if (data && !st.replace) throw noRoom(now, "Every place in the app list is taken or needed for the apps you selected.");
+          else text += data ? ` It replaced ${esc(now)}.` : ` It replaced ${esc(now)}, which was damaged or made for another firmware.`;
+        }
+      }
+      if (text) text += "</p>";
+    }
+  }
+  if (carry > 0) { st.hidden = newApps[carry]; newApps[carry] = app; want.add(carry); }
+  const slots = [...want].filter(s => newApps[s]).sort((a, b) => (b === carry) - (a === carry) || a - b); // the app that makes way for Settings is safe before Settings goes in
+  Object.assign(st, { carry, clear: want.has(clear) ? -1 : clear, text, moved, left: new Map(slots.map(s => [s, newApps[s]])), settled: true });
+}
+const bytesOf = a => 512 * Math.ceil(a.data.length / 512);
+async function writeApps(ctx, c, st, run) {
+  if (!st.settled) { await settle1(c, st); renderApps(); }
+  if (!run.count) { run.count = st.left.size; run.total = [...st.left.values()].reduce((n, a) => n + bytesOf(a), 0) || 1; }
+  const drop = s => { st.left.delete(s); st.want.delete(s); selected.delete(s); if (s === st.carry) { newApps[s] = st.hidden; st.carry = -1; run.kept++; } };
+  for (const [s, a] of [...st.left]) {
+    ctx.step(`${a.name}, ${run.count - st.left.size + 1} of ${run.count}.`);
+    let part = 0, good = true; const carried = s === st.carry;
+    onRadio[s] = { name: a.name, failed: true };
+    try { good = await installApp(c, s, a.data, n => { part += n; ctx.progress((run.base + part) / run.total); }) !== false; }
+    catch (e) {
+      if (e.code !== 2 || s < 9) throw e;
+      onRadio[s] = null; if (!carried) { run.noSlot.push(a.name); drop(s); run.base += bytesOf(a); continue; }
+      good = false;
+    }
+    finally { renderApps(); }
+    if (carried && !good) { newApps[s] = st.hidden; st.want.delete(s); selected.delete(s); st.settled = false; throw noRoom(a.name, "Its new place couldn't be written."); } // Settings isn't written yet, so it's still there
+    run.base += bytesOf(a);
+    if (good) { onRadio[s] = { name: a.name, same: true }; drop(s); log(`slot ${s}: ${a.file} installed and checked`); } else { st.left.delete(s); run.bad.push(a.name); if (!s) st.clear = -1; }
+    renderApps();
+  }
+  if (st.clear > 0) { await c.send(CPS.APP_ERASE, st.clear, NONE, { ms: 6000, tries: 1 }); log(`slot ${st.clear}: old copy of Settings removed`); onRadio[st.clear] = null; st.clear = -1; renderApps(); }
+}
+const newRun = () => ({ count: 0, total: 1, base: 0, kept: 0, bad: [], noSlot: [] });
+function install(st = newInstall(selected)) {
+  if (!st.left.size && st.clear < 0) return;
+  const run = newRun();
   return job("Installing apps", {
     keep: "Leave the radio on and the cable in. It shows PROGRAMMING until it's done.",
-    fail: e => ({ title: "Installing stopped partway", body: `<p>${esc(e.message)}</p><p>${slots.length - left.size} of ${slots.length} installed. Still to do: ${list()}.</p><p>The radio works as usual. An unfinished app shows as Empty until you install it.</p>${e.help}`,
-      buttons: [["Install the rest", () => { closeJob(); install(settled); }, true]] }),
+    fail: e => e.keeps ? { title: e.message, body: `<p>${e.why} Settings has to be first, and ${esc(e.keeps)} is there now.</p><p>${esc(e.keeps)} is still on the radio. To keep it, select fewer apps, or flash Kestrel 1.1 or later if the radio has an older one. Or let Settings replace it.</p>`,
+      buttons: [[`Replace ${e.keeps}`, () => { closeJob(); install(newInstall(selected, true)); }]] }
+      : { title: "Installing stopped partway", body: `<p>${esc(e.message)}</p><p>${(run.count || st.left.size) - st.left.size} of ${run.count || st.left.size} installed.${st.left.size ? ` Still to do: ${[...st.left.values()].map(a => esc(a.name)).join(", ")}.` : ""}</p><p>The radio works as usual. An unfinished app shows as Empty until you install it.</p>${e.help}`,
+        buttons: [["Install the rest", () => { closeJob(); install(st.settled ? st : newInstall(selected)); }, true]] },
   }, async ctx => {
-    await sessions(ctx, async c => {
-      if (!settled) { moved = (await followOrder(c)).moved; slots = picked(); left = new Map(slots.map(s => [s, newApps[s]])); settled = true; renderApps(); }
-      for (const [s, a] of [...left]) {
-        ctx.step(`${a.name}, ${slots.length - left.size + 1} of ${slots.length}.`);
-        const size = 512 * Math.ceil(a.data.length / 512); let part = 0, good = true;
-        onRadio[s] = { name: a.name, failed: true };
-        try { good = await installApp(c, s, a.data, n => { part += n; ctx.progress((base + part) / total); }) !== false; }
-        catch (e) { if (e.code === 2 && s >= 9) { noSlot.push(a.name); onRadio[s] = null; left.delete(s); selected.delete(s); base += size; continue; } throw e; }
-        finally { renderApps(); }
-        base += size; left.delete(s);
-        if (good) { onRadio[s] = { name: a.name, same: true }; selected.delete(s); log(`slot ${s}: ${a.file} installed and checked`); } else bad.push(a.name);
-        renderApps();
-      }
-    });
-    const n = slots.length - bad.length - noSlot.length;
+    await sessions(ctx, c => writeApps(ctx, c, st, run));
+    const { bad, noSlot } = run, n = run.count - bad.length - noSlot.length - run.kept;
     if (n && !bad.length && !noSlot.length) stepDone("apps");
     return { title: bad.length ? `${plural(bad.length, "app")} couldn't be installed` : noSlot.length && !n ? "This firmware has no slots for these apps" : `${plural(n, "app")} installed`,
-      body: (n ? `<p>${plural(n, "app")} written, read back and checked. The radio is restarting.</p>${orderText(moved)}` : "") +
+      body: (n ? `<p>${plural(n, "app")} written, read back and checked. The radio is restarting.</p>${bad.includes("Settings") ? "" : st.text}${orderText(st.moved)}` : "") +
         (noSlot.length ? `<p>Skipped: ${noSlot.map(esc).join(", ")}. The radio's firmware has only 9 app slots. Flash Kestrel 1.1 or later, then install them.</p>` : "") +
         (bad.length ? `<p>These read back wrong three times, so their slots were cleared: ${bad.map(esc).join(", ")}. Check the cable and try them again.</p>` : ""),
       buttons: noSlot.length ? [["Go to firmware", () => { closeJob(); go("firmware"); }, true]] : [] };
   });
+}
+// Right after flashing: Settings by itself, without asking. -> what to tell about it
+async function installSettings(ctx) {
+  try {
+    if (!newApps[0]) { await addSettings([]); if (!newApps[0]) throw new Error("the file is damaged"); }
+    const st = { ...newInstall(new Set([0])), auto: true }, run = newRun();
+    await sessions(ctx, c => writeApps(ctx, c, st, run));
+    if (run.bad.length) throw new Error("it read back wrong three times");
+    onRadio[0] = { name: newApps[0].name, same: true }; selected.delete(0);
+    return `<p>The Settings app is installed too: press <b>MENU</b>, then <b>1</b>.</p>${st.text}<p>Now choose the other apps.</p>`;
+  } catch (e) {
+    log(`Settings: ${e.message}`);
+    return `<p><b>The Settings app isn't installed yet</b> (${esc(e.message)}). You need it to set up the radio. It's always included when you install apps, so do that next.</p>`;
+  } finally { renderApps(); }
 }
 
 // ---------------------------------------------------------------------------------------------
