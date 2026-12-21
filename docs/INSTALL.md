@@ -100,6 +100,11 @@ haven't changed, except `8-fm-radio.app` since v1.1.0.
 keep Spectrum in slot 3 and Scanner in slot 7, because `#` `7` and a side key set to Text open those slots.
 Later firmware finds the two apps wherever they are.
 
+**Keep Settings first:** whatever order you choose, we suggest installing `0-settings.app` in slot 0, the first
+place in the radio's app list. You need it right after flashing (No TX, time zone, side keys), and
+**MENU**, **1** then opens it, as the manual describes. The command counts slots from 0 and the radio's
+list counts from 1, so slot 1 in the command is the second place.
+
 ## 5. After flashing
 
 How to use the radio from here on: the [user manual](MANUAL.md).

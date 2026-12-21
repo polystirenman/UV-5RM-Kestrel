@@ -133,6 +133,9 @@ Press **MENU** on the main screen to open the app list, then the app's number: 1
 | 14 | 1 5 | Messages | Short texts to other radios on the VFO frequency, with delivery receipts |
 | 15 | 1 6 | Signal chart | Signal strength on one frequency over time, as a chart |
 
+**Tip:** the apps can go in any order, but keep **Settings** first in the list (slot 0 in the install
+command). Then **MENU**, **1** always opens it, as the manual describes.
+
 ## Install
 
 You need Python 3 with pyserial (`pip install pyserial`), a Baofeng programming cable and a charged

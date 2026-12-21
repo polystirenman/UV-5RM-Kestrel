@@ -602,7 +602,8 @@ line. Apps that keep settings save them between uses.
 | 16 | [Signal chart](#signal-chart) | One frequency's signal over time |
 
 The number in the list is one more than the app's install slot (Settings is slot 0). Apps work in any slot
-and keep their data when moved.
+and keep their data when moved. We suggest keeping **Settings** first in the list (slot 0), so **MENU**, **1**
+always opens it.
 
 ### Channels
 
