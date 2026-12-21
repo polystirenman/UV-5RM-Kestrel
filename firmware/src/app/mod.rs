@@ -27,7 +27,7 @@ use cortex_m::peripheral::SYST;
 
 const STEP_LIST_DECI_HZ: [u32; 10] =
     [250, 500, 625, STEP_8K33_DECI_HZ, 1000, 1250, 2000, 2500, 5000, 10000];
-const DEFAULT_STEP_INDEX: u8 = 4; // 10 kHz
+pub const DEFAULT_STEP_INDEX: u8 = 4; // 10 kHz
 
 /// Airband 8.33 kHz spacing. The real step is 25 kHz / 3, so this entry is a
 /// marker: stepping snaps to that grid instead of adding 8.330 kHz.

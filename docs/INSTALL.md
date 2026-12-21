@@ -114,11 +114,12 @@ python3 tools/write_channels.py PORT channels.bin
 
 Columns can be in any order, and common names from other programs work too, such as `RX Freq` and `TX Freq`.
 To lock a channel's transmitter, write `TX lock` in its Comment, or add a `TX Lock` column with `Yes`.
+Airband channels (108 to 137 MHz) are always TX locked, whatever the file says.
 If the file doesn't make clear where or whether a channel may transmit, the channel becomes receive only or
 TX locked. `csv2channels.py` lists these, and anything it left out: read its report before you write.
 
-`write_channels.py` **replaces the whole
-channel list**; channels missing from the CSV end up empty. The radio must be on at its main screen.
+`write_channels.py` **replaces the whole channel list**; channels missing from the CSV end up empty. The
+band groups stay. The radio must be on at its main screen.
 
 ## Satellites
 

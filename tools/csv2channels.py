@@ -4,7 +4,7 @@ csv2channels.py FILE.csv OUT.bin  -> 1016 records (0xFF = empty) + report
 
 Columns are found by name, in any order. Location N goes to radio channel N; without numbers the channels
 are numbered as listed. A channel whose transmit side isn't clear is loaded as receive only, or TX locked,
-and reported. Same rules as web/index.html: change both together."""
+and reported. Airband channels (108 to 137 MHz) are always TX locked. Same rules as web/index.html: change both together."""
 import csv, io, math, re, sys, unicodedata
 
 DCS = ("023,025,026,031,032,036,043,047,051,053,054,065,071,072,073,074,114,115,116,122,125,131,132,134,143,145,152,"
@@ -69,6 +69,11 @@ def hertz(s):
 
 def in_range(hz):
     return 16e6 <= hz <= 560e6 or 740e6 <= hz < 1000e6
+
+
+def in_airband(hz):
+    """Listen only: a channel that receives or transmits here is always TX locked."""
+    return hz is not None and 108e6 <= hz < 137e6
 
 
 def decode(data):
@@ -239,7 +244,7 @@ def bcd(hz):
 
 
 def record(x, notes):
-    """One row -> (channel, record), or (None, why it is left out)."""
+    """One row -> (channel, record, in airband), or (None, why it is left out, False)."""
     where, given = x["Location"], x["Frequency"]
     label = f'{where} {x.get("Name", "")}'.strip()
 
@@ -250,13 +255,15 @@ def record(x, notes):
     number = re.match("[+-]?[0-9]+", where)
     loc = int(number[0]) if number else 0
     if not 1 <= loc <= 1000:
-        return None, f"{label}: location {where} isn't a channel (1 to 1000)"
+        return None, f"{label}: location {where} isn't a channel (1 to 1000)", False
     hz = hertz(given)
     if not in_range(hz):
-        return None, f"{label}: " + (f"the radio can't tune {given}" if given else "no frequency")
+        return None, f"{label}: " + (f"the radio can't tune {given}" if given else "no frequency"), False
     tx = row_tx(x, hz, say)
 
     lock = bool(re.search(r"\btx[ _-]?lock(ed)?\b", x.get("Comment", ""), re.I | re.A))
+    air = in_airband(hz) or in_airband(tx)
+    lock = lock or air
     if x.get("TxLock") and not is_no(x["TxLock"]):
         lock = True
         if not is_yes(x["TxLock"]):
@@ -286,13 +293,13 @@ def record(x, notes):
     r = (bcd(hz) + (b"\xff" * 4 if tx is None else bcd(tx)) + rx_tone.to_bytes(2, "little") + tx_tone.to_bytes(2, "little")
          + bytes([0, 0, row_power(x, say), flags]) + b"\xff" * 3 + bytes([mode]) + name[:12].encode().ljust(12, b"\xff"))
     assert len(r) == RECORD
-    return loc, r
+    return loc, r, air
 
 
 def convert(text):
     """A whole file -> (table, channels used, left out, notes on channels, notes on the file)"""
     rows, unused, columns = read_rows(text)
-    table, seen, skipped, notes, about = bytearray(b"\xff" * RECORD * SLOTS), set(), [], [], []
+    table, seen, airband, skipped, notes, about = bytearray(b"\xff" * RECORD * SLOTS), set(), set(), [], [], []
     locs = [int(float(x["Location"])) if match(r"[0-9]+(\.0*)?", x.get("Location")) else None for x in rows]
     if rows and all(n is None for n in locs):
         about.append("The file has no channel numbers, so the channels are numbered in the order they're listed.")
@@ -304,14 +311,17 @@ def convert(text):
             if n is not None:
                 x["Location"] = str(n + 1)
     for x in rows:
-        loc, r = record(x, notes)
+        loc, r, air = record(x, notes)
         if loc is None:
             skipped.append(r)
             continue
         if loc in seen:
             notes.append(f"{loc}: listed twice, the last one is used")
         seen.add(loc)
+        (airband.add if air else airband.discard)(loc)
         table[(loc - 1) * RECORD:loc * RECORD] = r
+    if airband:
+        about.append(f"{len(airband)} airband channel{'s' * (len(airband) != 1)} TX locked (108 to 137 MHz).")
     if "Power" not in columns:
         about.append("There's no power column, so every channel is set to low power.")
     if unused:

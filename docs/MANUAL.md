@@ -198,7 +198,8 @@ On the VFO, UP / DOWN move by the tuning step; hold to keep going. On a channel 
 or previous programmed channel in the band selection.
 
 The **tuning step** is one of 2.5, 5, 6.25, 8.33, 10, 12.5, 20, 25, 50 and 100 kHz (hold **1**, or
-the Step tile). 8.33 kHz follows the airband channel grid.
+the Step tile). 8.33 kHz follows the airband channel grid. Each side has its own step. Up to v1.1.1 the
+radio goes back to 10 kHz when it's turned on; later releases keep the step.
 
 ### Two sides: A and B
 

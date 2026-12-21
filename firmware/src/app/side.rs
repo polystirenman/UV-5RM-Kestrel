@@ -92,6 +92,10 @@ impl Side {
         self.scramble = vfo.scramble();
         self.busy_lock = vfo.busy_lock();
         self.offset_hz = vfo.offset_deci_hz() * 10;
+        // Saved as index + 1; 0 is a record from firmware that didn't save it.
+        if (1..=super::STEP_LIST_DECI_HZ.len() as u8).contains(&vfo.step) {
+            self.freq_step = vfo.step - 1;
+        }
         self.cfg.wide_band = !vfo.wide_narrow();
         self.cfg.power = power_from_raw(vfo.tx_power);
         self.cfg.subaudio_tx = subaudio_from_code(vfo.tx_dcs_cts_num);
@@ -120,6 +124,7 @@ impl Side {
         vfo.tx_power = power_to_raw(self.cfg.power);
         vfo.rx_dcs_cts_num = subaudio_to_code(self.cfg.subaudio_rx);
         vfo.tx_dcs_cts_num = subaudio_to_code(self.cfg.subaudio_tx);
+        vfo.step = self.freq_step + 1;
         vfo.set_freq_dir(self.freq_dir);
         vfo.set_ani_target(self.ani_target);
         vfo.set_scramble_busy(self.scramble, self.busy_lock);

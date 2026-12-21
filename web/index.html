@@ -123,13 +123,14 @@ dialog::backdrop { background: rgb(10 16 20 / .72); }
 #chFind, .fields input:not([type=checkbox]), .fields select { font: 15px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 10px; }
 #chTable tbody tr { cursor: pointer; } #chTable tbody tr:hover { background: var(--well); } #chTable tr.fresh { background: var(--blue-wash); }
 #chTable td button { padding: 0; } #chNone { padding: 12px; margin: 0; }
-#editor .top { background: var(--case); color: #fff; padding: 20px 26px; } #editor .top h2 { font-size: 26px; }
+:is(#editor, #bulk) .top { background: var(--case); color: #fff; padding: 20px 26px; } :is(#editor, #bulk) .top h2 { font-size: 26px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; padding: 20px 26px 6px; }
 .fields > div > label:not(.tick) { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
 .fields input:not([type=checkbox]), .fields select { width: 100%; } .fields [aria-invalid=true] { border-color: var(--red) !important; }
 .err { color: var(--red); font-size: 14px; margin: 4px 0 0; } .err:empty { display: none; }
 .ticks { display: grid; gap: 10px; align-content: start; }
-.foot { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 26px 24px; } #edDelete { margin-left: auto; color: var(--red); }
+.foot { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 26px 24px; } .del { margin-left: auto; color: var(--red); }
+.wide { grid-column: 1 / -1; max-height: 130px; overflow-y: auto; } .sel { width: 34px; padding-right: 0; } .sel input { margin: 2px 0 0; display: block; }
 
 footer { border-top: 1px solid var(--edge); background: var(--panel); }
 footer .wrap { padding-top: 14px; padding-bottom: 20px; }
@@ -149,7 +150,7 @@ summary { cursor: pointer; font-weight: 600; }
   h2 { font-size: 28px; }
   .block { padding: 16px; }
   .verdict { grid-template-columns: 1fr; }
-  .fields { gap: 12px; padding: 16px 16px 4px; } #editor .top { padding: 16px; } .foot { padding: 14px 16px 18px; } #chFind { width: 100%; }
+  .fields { gap: 12px; padding: 16px 16px 4px; } :is(#editor, #bulk) .top { padding: 16px; } .foot { padding: 14px 16px 18px; } #chFind { width: 100%; }
   #port { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -159,7 +160,7 @@ summary { cursor: pointer; font-weight: 600; }
 <div id="sim" class="hidden"><div class="wrap">
   <b>Simulated radio.</b> Nothing is sent to a real one.
   <label>Radio <select id="simMode">
-    <option value="stock">on, stock firmware</option><option value="kestrel" selected>on, Kestrel 1.1</option>
+    <option value="stock">on, stock firmware</option><option value="kestrel" selected>on, latest Kestrel</option>
     <option value="kestrel9">on, Kestrel 1.0 (9 app slots)</option><option value="boot">in flash mode</option><option value="off">off</option></select></label>
   <label>Fault <select id="simFault">
     <option value="">none</option><option value="noise">noisy cable</option><option value="pull">cable pulled out partway</option>
@@ -178,7 +179,7 @@ summary { cursor: pointer; font-weight: 600; }
   <button data-page="apps"><span class="n">4</span>Apps</button>
   <span class="gap"></span>
   <button data-page="channels">Channels</button>
-  <button data-page="screen">Brightness</button>
+  <button data-page="screen">Settings</button>
 </div></nav>
 
 <div class="wrap bench">
@@ -287,14 +288,14 @@ summary { cursor: pointer; font-weight: 600; }
     <h3>Get a list</h3>
     <div class="row"><button id="chReadBtn" class="main">Read from radio</button><label for="chFile" class="soft">or open a file</label><input type="file" id="chFile" accept=".csv,.txt,.tsv,.bin,.zip"></div>
     <p class="small soft">A file can be a CHIRP <code>.csv</code>, a backup <code>.zip</code> or <code>radio_channels.bin</code>. CSV columns can be
-      in any order. To lock a channel's transmitter, write <code>TX lock</code> in its Comment.</p>
+      in any order. To lock a channel's transmitter, write <code>TX lock</code> in its Comment. Airband channels are always TX locked.</p>
     <div class="note" id="chNote"></div>
     <div class="row hidden" id="chOldRow"><button id="chOldLoad">Load the old list</button><button id="chOldSave">Save the old list</button><span class="soft small">What the radio had before the last write.</span></div>
   </div>
   <div class="block hidden" id="chPreview">
     <h3>Edit and write</h3>
-    <div class="row"><input type="search" id="chFind" placeholder="Find a channel" aria-label="Find a channel"><button id="chAdd">Add channel</button><button id="chUndoBtn" disabled>Undo</button><button id="chSaveCsv">Save this list as CSV</button></div>
-    <div class="table tall" id="chScroll"><table id="chTable"><thead><tr><th>#</th><th>Name</th><th>Receive MHz</th><th>Transmit MHz</th><th>Tone out / in</th><th>Mode</th><th>Power</th><th>Scan</th><th><span class="sr">Edit</span></th></tr></thead><tbody></tbody></table>
+    <div class="row"><input type="search" id="chFind" placeholder="Find a channel" aria-label="Find a channel"><button id="chAdd">Add channel</button><button id="chBulk" disabled>Edit selected</button><button id="chUndoBtn" disabled>Undo</button><button id="chSaveCsv">Save this list as CSV</button></div>
+    <div class="table tall" id="chScroll"><table id="chTable"><thead><tr><th class="sel"><input type="checkbox" id="chAll" aria-label="Select all channels shown"></th><th>#</th><th>Name</th><th>Receive MHz</th><th>Transmit MHz</th><th>Tone out / in</th><th>Mode</th><th>Power</th><th>Scan</th><th><span class="sr">Edit</span></th></tr></thead><tbody></tbody></table>
       <p id="chNone" class="soft hidden"></p></div>
     <div class="row"><button id="chWriteBtn" class="main">Write channels</button><span id="chChange" class="soft small" role="status"></span></div>
   </div>
@@ -306,9 +307,18 @@ summary { cursor: pointer; font-weight: 600; }
 </section>
 
 <section class="page" id="page-screen">
-  <h2>Set the screen brightness</h2>
-  <p class="lead">For a screen that was set too dark to read. Needs Kestrel 1.1 or later.</p>
-  <div class="block"><div class="row" style="margin-top:0"><label for="brightSel">Brightness</label>
+  <h2>Settings</h2>
+  <p class="lead">Two settings that are easier from here. The rest are in the radio's own Settings app.</p>
+  <div class="block">
+    <h3>Tuning step</h3>
+    <p>How far UP and DOWN move the frequency on the VFO. Each side has its own step. On a channel they go to the next channel, so
+      channels don't have a step.</p>
+    <div class="row"><label for="stepA">Side A</label><select id="stepA"></select><label for="stepB">Side B</label><select id="stepB"></select></div>
+    <div class="row"><button id="stepBtn" class="main">Set step</button><button id="stepRead">Read from radio</button><span class="soft small">Needs a Kestrel release after v1.1.1.</span></div>
+  </div>
+  <div class="block"><h3>Screen brightness</h3>
+    <p>For a screen that was set too dark to read. Needs Kestrel 1.1 or later.</p>
+    <div class="row"><label for="brightSel">Brightness</label>
     <select id="brightSel"><option value="0">100 %</option><option value="1">50 %</option><option value="2">25 %</option><option value="3">10 %</option></select>
     <button id="brightBtn" class="main">Set brightness</button></div></div>
 </section>
@@ -337,7 +347,24 @@ summary { cursor: pointer; font-weight: 600; }
     <div class="ticks"><label class="tick"><input type="checkbox" id="edScan"> Include in scan</label>
       <label class="tick"><input type="checkbox" id="edLock"> <span>TX lock<br><span class="small soft" id="edLockWhy"></span></span></label></div>
   </div>
-  <div class="foot"><button class="main" id="edSave">Save channel</button><button type="button" id="edCancel">Cancel</button><button type="button" id="edDelete" class="wrong">Delete channel</button></div>
+  <div class="foot"><button class="main" id="edSave">Save channel</button><button type="button" id="edCancel">Cancel</button><button type="button" id="edDelete" class="del">Delete channel</button></div>
+</form></dialog>
+<dialog id="bulk" aria-labelledby="buTitle"><form id="buForm" novalidate autocomplete="off">
+  <div class="top"><h2 id="buTitle"></h2></div>
+  <div class="fields">
+    <div><label for="buPower">Power</label><select id="buPower"><option value="">No change</option><option value="0">High</option><option value="2">Medium</option><option value="1">Low</option></select></div>
+    <div><label for="buLock">TX lock</label><select id="buLock"><option value="">No change</option><option value="1">Locked</option><option value="0">Not locked</option></select></div>
+    <div><label for="buScan">Scan</label><select id="buScan"><option value="">No change</option><option value="1">Include</option><option value="0">Leave out</option></select></div>
+    <div><label for="buNarrow">Width</label><select id="buNarrow"><option value="">No change</option><option value="0">Wide</option><option value="1">Narrow</option></select></div>
+    <div><label for="buMode">Mode</label><select id="buMode"><option value="">No change</option><option value="1">FM</option><option value="2">AM</option><option value="3">USB</option><option value="255">Follow the band</option></select></div>
+    <div></div>
+    <div><label for="buTxTone">Tone sent</label><select id="buTxTone"></select></div>
+    <div><label for="buRxTone">Tone needed to hear</label><select id="buRxTone"></select></div>
+    <div><label for="buHow">Transmit</label><select id="buHow"><option value="">No change</option><option value="same">Same as receive</option><option value="minus">Repeater, lower (−)</option><option value="plus">Repeater, higher (+)</option><option value="off">Receive only</option></select></div>
+    <div id="buTxBox"><label for="buTx">Offset MHz</label><input id="buTx" inputmode="decimal"></div>
+    <div class="err wide" id="buErr" role="alert"></div>
+  </div>
+  <div class="foot"><button class="main">Change channels</button><button type="button" id="buCancel">Cancel</button><button type="button" id="buDelete" class="del">Delete channels</button></div>
 </form></dialog>
 <dialog id="job" closedby="none" aria-labelledby="jobTitle">
   <div class="top"><h2 id="jobTitle"></h2><p id="jobStep" role="status"></p>
@@ -533,6 +560,8 @@ let link = null;
 // for less than that, and a lost session is reopened only after a quiet spell long enough for the restart.
 const CPS = { HEADER: 0xA6, ACK: 0x06, READ: 0x52, WRITE: 0x57, END: 0x45, APP_ERASE: 0x41, APP_WRITE: 0x61, READ_RAW: 0x44, ERR: 0xEE };
 const SETTINGS_ADDR = 0x9000, SETTINGS_BYTES = 168, VFO_ADDR = 0x8000, BRIGHTNESS_AT = 55;
+// The tuning step of side A and B in the VFO record: index + 1. Firmware up to v1.1.1 doesn't keep it and has 0.
+const STEP_AT = [19, 51], STEPS = ["2.5", "5", "6.25", "8.33", "10", "12.5", "20", "25", "50", "100"];
 const CH_RECORD = 32, CH_SLOTS = 1016, CH_SECTOR = 128;
 const SLOT_SIZE = 0x8000, SLOT_COUNT = 16, APP_CHUNK = 512;
 const slotAddr = s => s < 9 ? 0x14C000 + s * SLOT_SIZE : 0x1B0000 + (s - 9) * SLOT_SIZE;
@@ -742,8 +771,15 @@ async function readStock(ctx) {
   let ok = false;
   for (let i = 0; i < 4 && !ok; i++) { link.clear(); await link.write(STOCK.IDENT); ok = (await link.take(1, 700))[0] === 0x06; if (!ok) await sleep(400); }
   if (!ok) throw new NoAnswer("The radio didn't answer as stock firmware.", MAIN_SCREEN_HELP + "<p>If it already runs Kestrel, choose <b>Kestrel</b> on the Back up page.</p>");
-  for (const [magic, n] of STOCK.MAGICS) { await link.write(magic); log(`stock radio: ${printable(await link.take(n, 700))}`); }
-  // These replies carry no checksum, so every block is read twice and has to match.
+  const magics = async say => { for (const [magic, n] of STOCK.MAGICS) { await link.write(magic); const d = await link.take(n, 700); if (say) log(`stock radio: ${printable(d)}`); } };
+  await magics(true);
+  const quiet = async () => { do { link.clear(); await sleep(120); } while ((await link.take(1, 1)).length); };
+  // After a damaged request the radio can be out of step: it then takes part of the next request for a command and
+  // keeps answering for the wrong address, the same way every time. So start over with it after any trouble.
+  let trouble = false;
+  const resync = async () => { trouble = true; await quiet(); await link.write(STOCK.IDENT); if ((await link.take(1, 700))[0] === 0x06) await magics(false); await quiet(); };
+  // These replies carry no checksum, so every block is read twice and has to match. On a cable that has shown errors,
+  // a radio that doesn't repeat the address has to give the same answer three times.
   // The first 4 bytes should repeat the request. That's only insisted on once this radio has been seen doing it.
   let echoes = false;
   const block = async addr => {
@@ -751,16 +787,17 @@ async function readStock(ctx) {
     for (let i = 0; i < 8; i++) {
       link.clear(); await link.write(req); const d = await link.take(STOCK.BLOCK + 4, 700);
       if (d.length === STOCK.BLOCK + 4) { const same = sameBytes(d.subarray(0, 4), req); if (same) echoes = true; if (same || !echoes) return d.subarray(4); }
-      log(`block 0x${addr.toString(16)}: bad reply, asking again`); await sleep(150); // let a stray reply finish
+      log(`block 0x${addr.toString(16)}: bad reply, asking again`); await resync();
     }
     throw new NoReply("The radio stopped answering.", "<p>Turn the radio off and on, check the cable, then try again.</p>");
   };
   const total = STOCK.RANGES.reduce((a, [, s]) => a + s, 0), parts = []; let done = 0;
   for (const [start, size] of STOCK.RANGES) for (let addr = start; addr < start + size; addr += STOCK.BLOCK) {
-    const reads = [await block(addr)]; let b;
+    const reads = []; let b;
     while (!b) {
-      if (reads.length === 8) throw new RadioError("The radio's memory reads differently each time.", "<p>The cable connection is unreliable. Push it all the way in and try again.</p>");
-      const d = await block(addr); if (reads.some(x => sameBytes(x, d))) b = d; else { reads.push(d); log(`block 0x${addr.toString(16)} differs, reading again`); }
+      if (reads.length === 10) throw new RadioError("The radio's memory reads differently each time.", "<p>The cable connection is unreliable. Push it all the way in and try again.</p>");
+      const d = await block(addr), same = reads.filter(x => sameBytes(x, d)).length; reads.push(d);
+      if (same + 1 >= (trouble && !echoes ? 3 : 2)) b = d; else if (same + 1 < reads.length) { log(`block 0x${addr.toString(16)} differs, reading again`); await resync(); }
     }
     parts.push(stockCrypt(b)); done += STOCK.BLOCK; ctx.progress(done / total);
   }
@@ -820,6 +857,8 @@ function num(s) {
 }
 // MHz, or kHz or Hz when the number can only be that. The three ranges don't overlap for this radio.
 function hertz(s) { const v = num(s); return Math.round(v >= 16e6 ? v : v >= 16000 ? v * 1e3 : v * 1e6); }
+// Airband is listen only: a channel that receives or transmits there is always TX locked.
+const inAirband = hz => hz !== null && hz >= 108e6 && hz < 137e6;
 const inRange = hz => hz >= 16e6 && hz <= 560e6 || hz >= 740e6 && hz < 1000e6;
 
 function parseCsv(text) {
@@ -917,6 +956,7 @@ function csvRowToRecord(x, notes) {
   const hz = hertz(x.Frequency);
   if (!inRange(hz)) return { skip: `${label}: ${x.Frequency ? `the radio can't tune ${x.Frequency}` : "no frequency"}` };
   let tx = rowTx(x, hz, say), lock = /\btx[ _-]?lock(ed)?\b/i.test(x.Comment || "");
+  const air = inAirband(hz) || inAirband(tx); if (air) lock = true;
   if (x.TxLock) { if (isYes(x.TxLock)) lock = true; else if (!isNo(x.TxLock)) { lock = true; say(`TX lock "${x.TxLock}" isn't understood, locked`); } }
   if (x.TxAllowed !== undefined && !isYes(x.TxAllowed)) { lock = true; if (!isNo(x.TxAllowed)) say("doesn't say if transmitting is allowed, locked"); }
   const [txT, rxT] = rowTones(x, say), txc = toneCode(txT), rxc = toneCode(rxT);
@@ -931,19 +971,20 @@ function csvRowToRecord(x, notes) {
   rec[8] = rxc & 0xFF; rec[9] = rxc >> 8; rec[10] = txc & 0xFF; rec[11] = txc >> 8;
   rec[12] = 0; rec[13] = 0; rec[14] = rowPower(x, say); rec[15] = (narrow ? 0x40 : 0) | (noScan ? 0 : 0x04) | (lock ? 0x80 : 0); rec[19] = mode;
   rec.set(enc(name.slice(0, 12)), 20);
-  return { loc, rec };
+  return { loc, rec, air };
 }
 // A whole file -> {table, count, skipped, notes, about}. about: notes on the file as a whole.
 function importCsv(text) {
-  const rows = parseCsv(text), table = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF), notes = [], skipped = [], about = [], seen = new Set();
+  const rows = parseCsv(text), table = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF), notes = [], skipped = [], about = [], seen = new Set(), air = new Set();
   const locs = rows.map(x => /^\d+(\.0*)?$/.test(x.Location || "") ? parseInt(x.Location, 10) : NaN);
   if (rows.length && locs.every(Number.isNaN)) { about.push("The file has no channel numbers, so the channels are numbered in the order they're listed."); rows.forEach((x, i) => { x.Location = String(i + 1); }); }
   else if (locs.includes(0)) { about.push("The file counts from 0 and the radio from 1, so every channel moves up by one."); rows.forEach((x, i) => { if (!Number.isNaN(locs[i])) x.Location = String(locs[i] + 1); }); }
   for (const x of rows) {
     const r = csvRowToRecord(x, notes); if (r.skip) { skipped.push(r.skip); continue; }
     if (seen.has(r.loc)) notes.push(`${r.loc}: listed twice, the last one is used`);
-    seen.add(r.loc); table.set(r.rec, (r.loc - 1) * CH_RECORD);
+    seen.add(r.loc); if (r.air) air.add(r.loc); else air.delete(r.loc); table.set(r.rec, (r.loc - 1) * CH_RECORD);
   }
+  if (air.size) about.push(`${plural(air.size, "airband channel")} TX locked (108 to 137 MHz).`);
   if (!rows.has("Power")) about.push("There's no power column, so every channel is set to low power.");
   if (rows.unused.length) about.push(`Columns not used: ${rows.unused.join(", ")}.`);
   return { table, count: seen.size, skipped, notes, about };
@@ -988,12 +1029,18 @@ function recordsToCsv(table) {
   }
   return lines.join("\r\n") + "\r\n";
 }
+const LAST_CHANNEL = 1000; // slots 1001 to 1016 hold the names of the band groups, not channels
 const channelAt = (t, i) => t.subarray(i * CH_RECORD, (i + 1) * CH_RECORD);
-function countChannels(t) { let n = 0; for (let i = 0; i < t.length; i += CH_RECORD) if (t[i] !== 0xFF) n++; return n; }
+function countChannels(t) { let n = 0; for (let i = 0; i < t.length && i < LAST_CHANNEL * CH_RECORD; i += CH_RECORD) if (t[i] !== 0xFF) n++; return n; }
+// -> {table, locked}: the table with every airband channel TX locked, and how many weren't.
+function lockAirband(table) {
+  const out = table.slice(); let locked = 0;
+  for (let i = 0; i < LAST_CHANNEL; i++) { const r = channelAt(out, i), c = decodeRecord(r); if (c && !c.locked && (inAirband(c.rx) || inAirband(c.tx))) { r[15] |= 0x80; locked++; } }
+  return { table: out, locked };
+}
 // Editing one channel. A form is what the editor shows; only the fields that were changed are put into the record, so
 // everything the editor doesn't show (band groups, busy lock, scramble, contact, PTT ID) stays as it was.
 const CTCSS = "67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 103.5 107.2 110.9 114.8 118.8 123.0 127.3 131.8 136.5 141.3 146.2 151.4 156.7 159.8 162.2 165.5 167.9 171.3 173.8 177.3 179.9 183.5 186.2 189.9 192.8 196.6 199.5 203.5 206.5 210.7 218.1 225.7 229.1 233.6 241.8 250.3 254.1".split(" ");
-const LAST_CHANNEL = 1000; // slots 1001 to 1016 aren't channels
 const mhz = hz => (hz / 1e6).toFixed(5).replace(/0{1,2}$/, "");
 function channelForm(rec, number) {
   const c = rec && decodeRecord(rec);
@@ -1030,14 +1077,25 @@ function applyForm(table, from, f) {
   if (changed("txTone")) { rec[10] = f.txTone & 0xFF; rec[11] = f.txTone >> 8; }
   if (changed("power")) rec[14] = f.power;
   for (const [k, bit] of [["narrow", 0x40], ["scan", 0x04], ["lock", 0x80]]) if (changed(k)) rec[15] = f[k] ? rec[15] | bit : rec[15] & ~bit;
+  { const c = decodeRecord(rec); if (inAirband(c.rx) || inAirband(c.tx)) rec[15] |= 0x80; }
   if (changed("mode")) rec[19] = f.mode;
   if (changed("name")) { rec.fill(0xFF, 20, 32); rec.set(enc(name), 20); }
   const out = table.slice(); if (old) channelAt(out, from).fill(0xFF); channelAt(out, at).set(rec);
   return { table: out, at };
 }
+// The same change to many channels: {power, mode, narrow, scan, lock, txTone, rxTone, how, tx}, only what is to change.
+// All or nothing: -> {table} or {errors: [text]}. keepLock(slot): a lock that can't be taken off.
+function applyBulk(table, slots, change, keepLock = () => false) {
+  const errors = []; let t = table;
+  for (const i of slots) {
+    const f = { ...channelForm(channelAt(t, i), i + 1), ...change }; if (change.how) f.tx = change.tx || ""; if (keepLock(i)) f.lock = true;
+    const r = applyForm(t, i, f); if (r.errors) errors.push(`Channel ${i + 1}: ${Object.values(r.errors).join(" ")}`); else t = r.table;
+  }
+  return errors.length ? { errors } : { table: t };
+}
 function countChanges(now, base) {
   const n = { changed: 0, added: 0, deleted: 0 };
-  for (let i = 0; i < CH_SLOTS; i++) { const a = channelAt(base, i), b = channelAt(now, i); if (!sameBytes(a, b)) n[a[0] === 0xFF ? "added" : b[0] === 0xFF ? "deleted" : "changed"]++; }
+  for (let i = 0; i < LAST_CHANNEL; i++) { const a = channelAt(base, i), b = channelAt(now, i); if (!sameBytes(a, b)) n[a[0] === 0xFF ? "added" : b[0] === 0xFF ? "deleted" : "changed"]++; }
   return n;
 }
 // What a write takes over from the radio's old list, for channels that stay in the same place.
@@ -1047,7 +1105,9 @@ function countChanges(now, base) {
 function carryOver(want, old, fromCsv) {
   const out = want.slice();
   for (let i = 0; i < CH_SLOTS; i++) {
-    const w = channelAt(out, i), o = channelAt(old, i); if (w[0] === 0xFF || o[0] === 0xFF) continue;
+    const w = channelAt(out, i), o = channelAt(old, i);
+    if (i >= LAST_CHANNEL) { if (w[0] === 0xFF) w.set(o); continue; } // a list without band groups leaves the radio's alone
+    if (w[0] === 0xFF || o[0] === 0xFF) continue;
     if (o[15] & 0x80 && o[0] === w[0] && o[1] === w[1]) w[15] |= 0x80;
     if (fromCsv && sameBytes(o.subarray(0, 4), w.subarray(0, 4))) { w[15] |= o[15] & 0x08; for (const b of [12, 13, 16, 17, 18]) w[b] = o[b]; }
   }
@@ -1423,8 +1483,9 @@ function install() {
 // Channels
 // chTable: the list being edited. Every edit makes a new table, so a running write and Undo keep theirs.
 // chBase: that list as it was loaded or last written. chRadio: what the radio last held, if it has been read.
-let chTable = null, chBase = null, chRadio = null, chFromCsv = false, chUndo = [], chFresh = -1;
-const unsaved = () => !!chTable && chUndo.length > 0 && !sameBytes(chTable, chBase);
+let chTable = null, chBase = null, chRadio = null, chFromCsv = false, chUndo = [], chFresh = -1, chSaid = "";
+const chSel = new Set(); let chLast = -1; // selected slots, and the last one clicked (for Shift)
+const differs = () => !!chTable && !sameBytes(chTable, chBase), unsaved = () => chUndo.length > 0 && differs();
 window.addEventListener("beforeunload", e => { if (unsaved()) guard(e); });
 const mayReplace = async () => !unsaved() || ask("Discard your changes?", "<p>The changes you made to this list aren't on the radio yet. Loading another list drops them.</p>", "Discard changes");
 const oldList = () => { try { const s = store.get("oldChannels"); return s ? fromB64(s) : keptOld; } catch (e) { return keptOld; } };
@@ -1433,31 +1494,44 @@ const renderOld = () => $("chOldRow").classList.toggle("hidden", !oldList());
 function renderList() {
   $("chPreview").classList.toggle("hidden", !chTable); if (!chTable) return;
   const rows = [], n = countChannels(chTable), top = $("chScroll").scrollTop;
-  for (let i = 0; i < CH_SLOTS; i++) {
-    const c = decodeRecord(channelAt(chTable, i)); if (!c) continue;
-    rows.push(`<tr data-at="${i}"${i === chFresh ? ' class="fresh"' : ""}><td class="num">${i + 1}</td><td>${esc(c.name)}</td><td class="num">${(c.rx / 1e6).toFixed(5)}</td><td class="num">${c.tx === null ? "receive only" : (c.tx === c.rx ? "same" : (c.tx / 1e6).toFixed(5)) + (c.locked ? ' <span class="careful">TX lock</span>' : "")}</td>
+  for (let i = 0; i < LAST_CHANNEL; i++) {
+    const c = decodeRecord(channelAt(chTable, i)); if (!c) { chSel.delete(i); continue; }
+    rows.push(`<tr data-at="${i}"${i === chFresh ? ' class="fresh"' : ""}><td class="sel"><input type="checkbox" aria-label="Select channel ${i + 1}"${chSel.has(i) ? " checked" : ""}></td><td class="num">${i + 1}</td><td>${esc(c.name)}</td><td class="num">${(c.rx / 1e6).toFixed(5)}</td><td class="num">${c.tx === null ? "receive only" : (c.tx === c.rx ? "same" : (c.tx / 1e6).toFixed(5)) + (c.locked ? ' <span class="careful">TX lock</span>' : "")}</td>
       <td>${c.txT || c.rxT ? `${toneText(c.txT)} / ${toneText(c.rxT)}` : "none"}</td><td>${c.mode}</td><td>${c.power}</td><td>${c.scan ? "yes" : "no"}</td><td><button class="link" aria-label="Edit channel ${i + 1}">Edit</button></td></tr>`);
   }
   $("chTable").tBodies[0].innerHTML = rows.join(""); $("chScroll").scrollTop = top;
   $("chWriteBtn").textContent = `Write ${plural(n, "channel")}`; $("chWriteBtn").disabled = !n; $("chUndoBtn").disabled = !chUndo.length; // an empty list would wipe the radio's channels
-  $("chChange").textContent = !n ? "Add a channel first. An empty list can't be written." : unsaved() ? `${changeText()}. Not on the radio yet.` : "";
+  $("chChange").textContent = !n ? "Add a channel first. An empty list can't be written." : (chSaid ? chSaid + " " : "") + (differs() ? `${changeText()}. Not on the radio yet.` : "");
   findChannels();
 }
 function changeText() { const c = countChanges(chTable, chBase); return ["changed", "added", "deleted"].filter(k => c[k]).map(k => `${c[k]} ${k}`).join(", "); }
 function findChannels() {
   const q = $("chFind").value.trim().toLowerCase().replace(",", "."), trs = [...$("chTable").tBodies[0].rows]; let shown = 0;
-  for (const r of trs) { r.hidden = !!q && ![...r.cells].slice(0, 4).some((td, i) => i ? td.textContent.toLowerCase().includes(q) : td.textContent === q); if (!r.hidden) shown++; }
-  $("chNone").textContent = trs.length ? `No channel matches "${$("chFind").value.trim()}".` : "The list is empty."; $("chNone").classList.toggle("hidden", !!shown);
+  for (const r of trs) { r.hidden = !!q && ![...r.cells].slice(1, 5).some((td, i) => i ? td.textContent.toLowerCase().includes(q) : td.textContent === q); if (!r.hidden) shown++; }
+  $("chNone").textContent = trs.length ? `No channel matches "${$("chFind").value.trim()}".` : "The list is empty."; $("chNone").classList.toggle("hidden", !!shown); renderSel();
 }
+const shownRows = () => [...$("chTable").tBodies[0].rows].filter(r => !r.hidden);
+function renderSel() {
+  const rows = shownRows(), on = rows.filter(r => chSel.has(+r.dataset.at)).length;
+  $("chAll").checked = !!on && on === rows.length; $("chAll").indeterminate = !!on && on < rows.length;
+  $("chBulk").disabled = !chSel.size; $("chBulk").textContent = chSel.size ? `Edit ${chSel.size} selected` : "Edit selected";
+}
+function pick(at, on, range) {
+  const rows = shownRows(), a = rows.findIndex(r => +r.dataset.at === chLast), b = rows.findIndex(r => +r.dataset.at === at);
+  for (const r of range && a >= 0 ? rows.slice(Math.min(a, b), Math.max(a, b) + 1) : [rows[b]]) { on ? chSel.add(+r.dataset.at) : chSel.delete(+r.dataset.at); r.cells[0].firstElementChild.checked = on; }
+  chLast = at; renderSel();
+}
+$("chAll").onclick = e => { for (const r of shownRows()) { e.target.checked ? chSel.add(+r.dataset.at) : chSel.delete(+r.dataset.at); r.cells[0].firstElementChild.checked = e.target.checked; } renderSel(); };
 $("chFind").oninput = findChannels;
 // An empty file is refused; an empty radio can still be filled by adding channels.
 function showChannels(table, from, extra = "", cls = "ok", emptyOk = false) {
-  const n = countChannels(table);
-  chFromCsv = false; chTable = chBase = n || emptyOk ? table : null; chUndo = []; chFresh = -1; $("chFind").value = ""; $("chScroll").scrollTop = 0; renderList();
+  const n = countChannels(table), air = lockAirband(table);
+  if (air.locked) extra += `<p>${plural(air.locked, "airband channel")} ${air.locked === 1 ? "isn't" : "aren't"} TX locked on it yet. ${air.locked === 1 ? "It's" : "They're"} locked here, and on the radio once you write the list.</p>`;
+  chFromCsv = false; chTable = n || emptyOk ? air.table : null; chBase = table; chSel.clear(); chSaid = ""; chUndo = []; chFresh = -1; $("chFind").value = ""; $("chScroll").scrollTop = 0; renderList();
   note("chNote", n ? `<p>${plural(n, "channel")} from ${from}. Check them below before writing.</p>${extra}` : emptyOk ? `<p>There are no channels on ${from}. Add some below.</p>` : `<p>There are no usable channels in ${from}.</p>${extra}`, n || emptyOk ? cls : "bad");
 }
-function change(table, fresh = -1) { chUndo.push([chTable, chFresh]); if (chUndo.length > 50) chUndo.shift(); chTable = table; chFresh = fresh; renderList(); }
-$("chUndoBtn").onclick = () => { const u = chUndo.pop(); if (u) { [chTable, chFresh] = u; renderList(); } };
+function change(table, fresh = -1) { chUndo.push([chTable, chFresh]); if (chUndo.length > 50) chUndo.shift(); chTable = table; chFresh = fresh; chSaid = ""; renderList(); }
+$("chUndoBtn").onclick = () => { const u = chUndo.pop(); if (u) { [chTable, chFresh] = u; chSaid = ""; renderList(); } };
 $("chSaveCsv").onclick = () => saveFile(`kestrel-channels-${stamp()}.csv`, recordsToCsv(chTable), "text/csv");
 $("chReadBtn").onclick = async () => {
   if (!await mayReplace()) return;
@@ -1476,22 +1550,29 @@ const toneOptions = v => { const o = (val, t) => `<option value="${val}">${t}</o
   return o(0, "None") + (v > 210 && !std.includes(v) ? o(v, `${(v / 10).toFixed(1)} Hz`) : "") + `<optgroup label="CTCSS">${CTCSS.map((t, i) => o(std[i], `${t} Hz`)).join("")}</optgroup>` +
     ["N", "R"].map((p, k) => `<optgroup label="DCS, ${k ? "reversed" : "normal"}">${DCS.map((c, i) => o(i + 1 + k * 105, `D${c}${p}`)).join("")}</optgroup>`).join(""); };
 function txBox() { const h = $("edHow").value; $("edTxBox").classList.toggle("hidden", h === "same" || h === "off"); $("edTxLabel").textContent = h === "other" ? "Transmit MHz" : "Offset MHz"; }
-$("edHow").onchange = () => { txBox(); $("edTx").value = ""; edErrors({}); if (!$("edTxBox").classList.contains("hidden")) $("edTx").focus(); };
+$("edHow").onchange = () => { txBox(); $("edTx").value = ""; lockBox(); edErrors({}); if (!$("edTxBox").classList.contains("hidden")) $("edTx").focus(); };
 function edErrors(errors) {
   for (const [k, id] of Object.entries(ED)) { $(id + "Err").textContent = errors[k] || ""; $(id).setAttribute("aria-invalid", !!errors[k]); $(id).setAttribute("aria-describedby", id + "Err"); }
   const first = Object.keys(ED).find(k => errors[k]); if (first) $(ED[first]).focus();
 }
 // The radio itself keeps a lock when a channel is written with the same frequency, so this page can't take it off.
 const lockHeld = at => { if (!chRadio || at < 0) return false; const r = channelAt(chRadio, at), t = channelAt(chTable, at); return r[0] !== 0xFF && !!(r[15] & 0x80) && r[0] === t[0] && r[1] === t[1]; };
+let edOwnLock = false; // the tick as the user left it, for when the frequency moves out of airband again
+function lockBox() {
+  const held = lockHeld(edAt), air = inAirband(hertz($("edRx").value)) || ($("edHow").value === "other" && inAirband(hertz($("edTx").value)));
+  $("edLock").disabled = held || air; $("edLock").checked = held || air || edOwnLock;
+  $("edLockWhy").textContent = air ? "Always on for airband, 108 to 137 MHz." : held ? "Set on the radio. Only the radio can take it off." : "Blocks transmitting and keeps the frequency.";
+}
+$("edLock").onchange = () => { edOwnLock = $("edLock").checked; };
+$("edRx").oninput = $("edTx").oninput = lockBox;
 function openEditor(at) {
   let free = 0; while (free < LAST_CHANNEL && chTable[free * CH_RECORD] !== 0xFF) free++;
   if (at < 0 && free === LAST_CHANNEL) return tell("The list is full", "<p>The radio holds 1000 channels. Delete one first.</p>");
-  edAt = at; const f = channelForm(at < 0 ? null : channelAt(chTable, at), at < 0 ? free + 1 : at + 1), held = lockHeld(at);
+  edAt = at; const f = channelForm(at < 0 ? null : channelAt(chTable, at), at < 0 ? free + 1 : at + 1);
   $("edTitle").textContent = at < 0 ? "Add a channel" : `Edit channel ${at + 1}`;
   $("edNumber").value = f.number; $("edName").value = f.name; $("edRx").value = f.rx; $("edHow").value = f.how; txBox(); $("edTx").value = f.tx;
   for (const [id, v] of [["edTxTone", f.txTone], ["edRxTone", f.rxTone]]) { $(id).innerHTML = toneOptions(v); $(id).value = v; }
-  $("edMode").value = f.mode; $("edNarrow").value = f.narrow ? "1" : ""; $("edPower").value = f.power; $("edScan").checked = f.scan; $("edLock").checked = f.lock; $("edLock").disabled = held;
-  $("edLockWhy").textContent = held ? "Set on the radio. Only the radio can take it off." : "Blocks transmitting and keeps the frequency.";
+  $("edMode").value = f.mode; $("edNarrow").value = f.narrow ? "1" : ""; $("edPower").value = f.power; $("edScan").checked = f.scan; edOwnLock = f.lock; lockBox();
   $("edDelete").classList.toggle("hidden", at < 0); edErrors({}); $("editor").showModal(); $("edName").focus(); $("edName").select();
 }
 $("edForm").onsubmit = e => {
@@ -1505,7 +1586,35 @@ $("edForm").onsubmit = e => {
 $("edCancel").onclick = () => $("editor").close();
 $("edDelete").onclick = () => { const t = chTable.slice(); channelAt(t, edAt).fill(0xFF); $("editor").close(); change(t); $("chUndoBtn").focus(); };
 $("chAdd").onclick = () => openEditor(-1);
-$("chTable").onclick = e => { const tr = e.target.closest("tr[data-at]"); if (tr) openEditor(+tr.dataset.at); };
+$("chTable").onclick = e => {
+  const tr = e.target.closest("tr[data-at]"); if (!tr) return; const at = +tr.dataset.at;
+  if (e.target.closest(".sel")) pick(at, e.target.type === "checkbox" ? e.target.checked : !chSel.has(at), e.shiftKey); else openEditor(at);
+};
+
+// The same change to all selected channels
+const BU = { power: "buPower", mode: "buMode", txTone: "buTxTone", rxTone: "buRxTone" }, BU_FLAGS = { lock: "buLock", scan: "buScan", narrow: "buNarrow" };
+const buBox = () => $("buTxBox").classList.toggle("hidden", !["plus", "minus"].includes($("buHow").value));
+$("buHow").onchange = () => { buBox(); $("buTx").value = ""; $("buErr").textContent = ""; };
+$("chBulk").onclick = () => {
+  for (const id of ["buTxTone", "buRxTone"]) $(id).innerHTML = '<option value="">No change</option>' + toneOptions(0);
+  for (const id of [...Object.values(BU), ...Object.values(BU_FLAGS), "buHow", "buTx"]) $(id).value = "";
+  buBox(); $("buErr").textContent = ""; $("buTitle").textContent = `Edit ${plural(chSel.size, "channel")}`; $("bulk").showModal(); $("buPower").focus();
+};
+$("buForm").onsubmit = e => {
+  e.preventDefault(); const c = {}, slots = [...chSel].sort((a, b) => a - b);
+  for (const [k, id] of Object.entries(BU)) if ($(id).value) c[k] = +$(id).value;
+  for (const [k, id] of Object.entries(BU_FLAGS)) if ($(id).value) c[k] = $(id).value === "1";
+  if ($("buHow").value) { c.how = $("buHow").value; c.tx = $("buTx").value; }
+  if ((c.how === "plus" || c.how === "minus") && !c.tx.trim()) { $("buErr").textContent = "Type the offset in MHz, such as 0.6."; $("buTx").focus(); return; }
+  const r = applyBulk(chTable, slots, c, lockHeld);
+  if (r.errors) { $("buErr").innerHTML = `<p>Nothing was changed.</p>${r.errors.map(t => `<p>${esc(t)}</p>`).join("")}`; $("buErr").scrollTop = 0; return; }
+  $("bulk").close(); if (!sameBytes(r.table, chTable)) change(r.table);
+  const stay = c.lock === false ? slots.filter(i => channelAt(chTable, i)[15] & 0x80).length : 0;
+  if (stay) { chSaid = `${plural(stay, "channel")} ${stay === 1 ? "stays" : "stay"} TX locked: airband, or locked on the radio.`; renderList(); }
+  $("chBulk").focus();
+};
+$("buCancel").onclick = () => $("bulk").close();
+$("buDelete").onclick = () => { const t = chTable.slice(); for (const i of chSel) channelAt(t, i).fill(0xFF); $("bulk").close(); change(t); $("chUndoBtn").focus(); };
 $("chFile").onclick = e => { e.target.value = ""; }; // so that a file exported again under the same name can be picked again
 $("chFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -1531,7 +1640,7 @@ $("chOldSave").onclick = saveOld;
 $("chOldLoad").onclick = async () => { const t = oldList(); if (t && await mayReplace()) showChannels(t, "the radio's old list"); };
 $("chWriteBtn").onclick = async () => {
   const t = chTable; if (!t) return;
-  if (await ask("Replace the channel list?", `${unsaved() ? `<p>Your edits: ${changeText()}.</p>` : ""}<p>These ${plural(countChannels(t), "channel")} replace every channel on the radio. A TX lock already on the radio stays on; only the radio can take it off. The old list is kept in this browser.</p>`, "Write channels")) writeList(t);
+  if (await ask("Replace the channel list?", `${differs() ? `<p>Changes to the list: ${changeText()}.</p>` : ""}<p>These ${plural(countChannels(t), "channel")} replace every channel on the radio. A TX lock already on the radio stays on; only the radio can take it off. The old list is kept in this browser.</p>`, "Write channels")) writeList(t);
 };
 function writeList(t, fromCsv = chFromCsv) {
   let old = null, touched = false;
@@ -1546,8 +1655,8 @@ function writeList(t, fromCsv = chFromCsv) {
         ctx.step(round === 1 ? "Reading the current list." : "Checking what the radio has now.");
         const now = await c.readChannels(f => ctx.progress(f * 0.3));
         if (!old) {
-          old = now; want = carryOver(t, old, fromCsv);
-          if (store.get("chBroken") && oldList()) want = carryOver(want, oldList(), fromCsv);
+          old = now; want = lockAirband(carryOver(t, old, fromCsv)).table;
+          if (store.get("chBroken") && oldList()) want = lockAirband(carryOver(want, oldList(), fromCsv)).table;
         }
         if (sameBytes(now, want)) return 0;
         // After a broken write the radio holds half a list: keep the older, whole one.
@@ -1564,7 +1673,7 @@ function writeList(t, fromCsv = chFromCsv) {
       ctx.step("Some came back different. Writing them again."); await sleep(4000);
     }
     store.del("chBroken"); $("recover").classList.add("hidden"); renderOld(); chRadio = want;
-    if (chTable === t) { chTable = chBase = want; chUndo = []; chFresh = -1; chFromCsv = false; renderList(); note("chNote", "<p>The radio has this list.</p>", "ok"); }
+    if (chTable === t) { chTable = chBase = want; chUndo = []; chFresh = -1; chSaid = ""; chFromCsv = false; renderList(); note("chNote", "<p>The radio has this list.</p>", "ok"); }
     return wrote ? { title: `${plural(countChannels(want), "channel")} written`, body: "<p>Read back and checked. The radio is restarting.</p>" } : { title: "Already up to date", body: "<p>The radio has exactly these channels. Nothing was written.</p>" };
   });
 }
@@ -1575,7 +1684,32 @@ $("chExportBtn").onclick = () => job("Saving the channels", { keep: "This only r
 });
 
 // ---------------------------------------------------------------------------------------------
-// Brightness
+// Settings: tuning step and brightness
+for (const id of ["stepA", "stepB"]) $(id).innerHTML = '<option value="">No change</option>' + STEPS.map((s, i) => `<option value="${i + 1}">${s} kHz${s === "8.33" ? " (airband)" : ""}</option>`).join("");
+async function readSteps(c) {
+  const v = (await c.send(CPS.READ, VFO_ADDR)).data, s = STEP_AT.map(i => v[i]);
+  if (v.length !== 64 || s.includes(0)) throw new RadioError("This firmware doesn't keep the tuning step", "<p>Nothing was changed. The radio goes back to 10 kHz each time it's turned on. A Kestrel release after v1.1.1 keeps the step.</p>");
+  if (s.some(x => x > STEPS.length)) throw new RadioError("The radio hasn't saved its VFO yet", "<p>Nothing was changed. On the radio, switch to the VFO, hold 1 and press UP. Then try again.</p>");
+  return v;
+}
+const stepText = v => STEP_AT.map((i, k) => `Side ${"AB"[k]}: ${STEPS[v[i] - 1]} kHz`).join(", ");
+$("stepRead").onclick = () => job("Reading the tuning step", { keep: "This only reads. Leave the radio on and the cable in." }, async ctx => {
+  const v = await sessions(ctx, readSteps); $("stepA").value = v[STEP_AT[0]]; $("stepB").value = v[STEP_AT[1]];
+  return { title: "Tuning step", body: `<p>${stepText(v)}.</p>` };
+});
+$("stepBtn").onclick = () => {
+  const want = ["stepA", "stepB"].map(id => +$(id).value);
+  if (!want.some(Boolean)) return tell("Pick a step first", "<p>Choose a step for side A, side B or both.</p>");
+  job("Setting the tuning step", {}, async ctx => {
+    const v = await sessions(ctx, async c => {
+      const rec = new Uint8Array(await readSteps(c)), was = rec.slice(); want.forEach((s, k) => { if (s) rec[STEP_AT[k]] = s; }); if (sameBytes(rec, was)) return rec;
+      ctx.step("Writing the step."); await c.send(CPS.WRITE, VFO_ADDR, rec);
+      if (!sameBytes((await c.send(CPS.READ, VFO_ADDR)).data, rec)) throw new RadioError("The step came back different from what was sent.", "<p>Try again.</p>");
+      return rec;
+    });
+    return { title: "Tuning step set", body: `<p>${stepText(v)}. The radio is restarting.</p>` };
+  });
+};
 $("brightBtn").onclick = () => { const level = +$("brightSel").value; job("Setting the brightness", {}, async ctx => {
   await sessions(ctx, async c => {
     const rec = new Uint8Array(await c.readSettings()); if (rec[BRIGHTNESS_AT] === level) return;
@@ -1616,7 +1750,7 @@ class SimRadio {
   constructor() {
     this.nor = new Uint8Array(0x200000).fill(0xFF);
     this.channels = new Uint8Array(CH_SLOTS * CH_RECORD).fill(0xFF);
-    this.settings = new Uint8Array(SETTINGS_BYTES).map((_, i) => i); this.vfo = new Uint8Array(64).fill(0x11);
+    this.settings = new Uint8Array(SETTINGS_BYTES).map((_, i) => i); this.vfo = new Uint8Array(64).fill(0x11); this.vfo[19] = this.vfo[51] = 5;
     this.stockMem = new Uint8Array(0x10000).map((_, i) => (i * 7 + 3) & 0xFF);
     this.locks = new Uint16Array(CH_SLOTS).fill(0xFFFF);
     this.boots = true; this.firmware = null; this.idleResets = 0; this.rx = []; this.erased = new Set(); this.packets = 0; this.startAt = 0;
@@ -1670,8 +1804,9 @@ class SimRadio {
       const send = (c, d = NONE) => { const b = concat([Uint8Array.of(c, addr >> 8, addr & 0xFF, d.length >> 8, d.length & 0xFF), d]), k = crc16(b); reply(concat([Uint8Array.of(0xA6), b, Uint8Array.of(k >> 8, k & 0xFF)])); };
       const err = code => send(0xEE, Uint8Array.of(code)), chan = addr < 0x8000 && addr % 32 === 0 && addr / 32 < CH_SLOTS;
       if ((f[6 + len] << 8 | f[7 + len]) !== crc16(body)) err(1);
-      else if (cmd === 0x52) { if (chan) send(cmd, this.channels.slice(addr, addr + 32)); else if (addr === 0x8000) send(cmd, this.vfo); else if (addr === 0x9000) send(cmd, this.settings); else err(2); }
+      else if (cmd === 0x52) { if (chan) send(cmd, this.channels.slice(addr, addr + 32)); else if (addr === 0x8000) { const v = this.vfo.slice(); if (this.mode === "kestrel9") v[19] = v[51] = 0; send(cmd, v); } else if (addr === 0x9000) send(cmd, this.settings); else err(2); }
       else if (cmd === 0x57 && chan && data.length === 32) { this.writeChannel(addr, data); send(cmd); }
+      else if (cmd === 0x57 && addr === 0x8000 && data.length === 64) { this.vfo = data.slice(); send(cmd); }
       else if (cmd === 0x57 && addr === 0x9000 && data.length === SETTINGS_BYTES) { this.settings = data.slice(); send(cmd); }
       else if (cmd === 0x41) { if (addr >= (this.mode === "kestrel9" ? 9 : 16)) { err(2); continue; } this.nor.fill(0xFF, slotAddr(addr), slotAddr(addr) + SLOT_SIZE); this.slot = addr; send(cmd); }
       else if (cmd === 0x61 && this.slot !== null && addr % 512 === 0 && data.length === 512) { const at = slotAddr(this.slot) + addr; data.forEach((b, i) => { this.nor[at + i] &= b; }); send(cmd); }

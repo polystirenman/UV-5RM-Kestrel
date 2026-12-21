@@ -3,7 +3,7 @@ mod frame;
 use cortex_m::peripheral::syst::SystClkSource;
 use cortex_m::peripheral::{SCB, SYST};
 
-use crate::app::App;
+use crate::app::{self, App};
 use crate::device::display::Display;
 use crate::drivers::norflash::SECTOR_SIZE;
 use crate::flash_map::{self, addr};
@@ -125,7 +125,13 @@ fn handle_read(app: &mut App<'_>, wire_addr: u16) {
     let len = if logical < addr::VFO_INFO_ADDR {
         read_channel(app, logical, &mut buf)
     } else if logical == addr::VFO_INFO_ADDR {
-        let raw = app.storage_mut().load_vfo_raw().unwrap_or([0xFF; 64]);
+        let mut raw = app.storage_mut().load_vfo_raw().unwrap_or([0xFF; 64]);
+        // Never 0, so a program can tell that this firmware keeps the step.
+        for at in [19, 19 + 32] {
+            if raw[at] == 0 {
+                raw[at] = app::DEFAULT_STEP_INDEX + 1;
+            }
+        }
         buf[..64].copy_from_slice(&raw);
         Some(64)
     } else if logical == addr::RADIO_IMFOS_ADDR {
