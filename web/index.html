@@ -234,11 +234,9 @@ summary { cursor: pointer; font-weight: 600; }
   <p class="lead">Writing takes about ten seconds. If it's interrupted, the radio can be flashed again: the part that does the
     flashing is never overwritten. Once the new firmware runs, the Settings app is installed with it.</p>
   <div class="block">
-    <h3>Choose the firmware</h3>
-    <div class="pick"><label><input type="radio" name="fwSrc" value="github" checked> <span>Kestrel <span class="relTag"></span> from GitHub</span></label>
-      <label><input type="radio" name="fwSrc" value="file"> <span>A <code>.BF</code> file on this computer</span></label></div>
-    <div class="row" id="fwGithub"><button id="fwFetchBtn">Download firmware</button></div>
-    <div class="row hidden" id="fwPick"><input type="file" id="fwFile" accept=".BF,.bf" aria-label="Firmware file"></div>
+    <h3>Get the firmware</h3>
+    <p>Kestrel <span class="relTag"></span> comes straight from its GitHub release, and its checksum is compared before anything is written.</p>
+    <div class="row"><button id="fwFetchBtn">Download firmware</button></div>
     <div class="note" id="fwNote"></div>
   </div>
   <div class="block">
@@ -266,11 +264,9 @@ summary { cursor: pointer; font-weight: 600; }
   <p class="lead">Flashing adds only Settings, so install or update the other apps here. Each app is read back and checked. One that's
     interrupted shows as Empty on the radio and never runs half-written.</p>
   <div class="block">
-    <h3>Choose the apps</h3>
-    <div class="pick"><label><input type="radio" name="appSrc" value="github" checked> <span>Kestrel <span class="relTag"></span> from GitHub</span></label>
-      <label><input type="radio" name="appSrc" value="file"> <span><code>apps.zip</code> or <code>.app</code> files on this computer</span></label></div>
-    <div class="row" id="appGithub"><button id="appFetchBtn">Download apps</button></div>
-    <div class="row hidden" id="appPick"><input type="file" id="appFile" accept=".zip,.app" multiple aria-label="App files"></div>
+    <h3>Get the apps</h3>
+    <p>The apps of Kestrel <span class="relTag"></span> come straight from its GitHub release. Pick the ones you want below.</p>
+    <div class="row"><button id="appFetchBtn">Download apps</button></div>
     <div class="note" id="appNote"></div>
   </div>
   <div class="block">
@@ -443,7 +439,7 @@ const CRC32_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n <
 function crc32(u8) { let c = 0xFFFFFFFF; for (const b of u8) c = CRC32_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 
 // ---------------------------------------------------------------------------------------------
-// Zip: read apps.zip and backup zips (stored or deflate), write backups (stored).
+// Zip: read backup zips (stored or deflate), write backups (stored).
 async function readZip(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   let eocd = -1;
@@ -683,7 +679,7 @@ function settingsFirst(names, taken = []) {
 }
 // Where each new app goes when the radio's owner has changed the order. apps: by slot, {name, release, home}; names: what each
 // slot on the radio holds, or null. Settings goes first. Other release apps go where the radio already has them. One it doesn't
-// have goes to its usual slot, or to an empty one if that's taken. Other files stay in the slot their file name gives.
+// have goes to its usual slot, or to an empty one if that's taken. An app that's being moved stays in the slot it's meant for.
 function placeApps(apps, names) {
   const own = apps.find(a => a && isSettings(a.name)); if (own) names = settingsFirst(names).names;
   const out = apps.map(a => a && !a.release && a !== own ? a : null); if (own) out[0] = own;
@@ -1331,7 +1327,7 @@ $("backupBtn").onclick = () => job("Backing up the radio", { keep: "This only re
 
 // ---------------------------------------------------------------------------------------------
 // Firmware
-let fw = null; // {image, packages, name, sha, known}
+let fw = null; // {image, packages}
 async function download(path) {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), 30000);
   try {
@@ -1343,32 +1339,25 @@ async function download(path) {
   } catch (e) { throw new Error(e.name === "AbortError" ? "the download took too long" : e instanceof TypeError ? "no connection to GitHub" : e.message); }
   finally { clearTimeout(t); }
 }
-const releaseLink = `<a href="https://github.com/${RELEASE.repo}/releases/tag/${RELEASE.tag}" target="_blank" rel="noopener">release page</a>`;
-async function setFirmware(bytes, name) {
+// Only the release's own firmware gets through; parseBF is a second check on top of the checksum.
+async function setFirmware(bytes) {
   fw = null;
   try {
-    const p = parseBF(bytes), sha = await sha256(bytes), known = sha === RELEASE.sums["firmware.BF"];
-    fw = { ...p, name, sha, known };
-    note("fwNote", known ? `<p><b>Kestrel ${RELEASE.tag}</b>, ${p.image.length} bytes. The checksum matches the release.</p>`
-      : `<p><b>${esc(name)}</b>, ${p.image.length} bytes. It's Kestrel firmware, but not the ${RELEASE.tag} release. Flash it only if you know where it came from.</p><p class="small">SHA-256 <code>${sha}</code></p>`, known ? "ok" : "warn");
+    const p = parseBF(bytes); if (await sha256(bytes) !== RELEASE.sums["firmware.BF"]) throw new Error("This isn't the firmware of the release.");
+    fw = p; note("fwNote", `<p><b>Kestrel ${RELEASE.tag}</b>, ${p.image.length} bytes. The checksum matches the release.</p>`, "ok");
   } catch (e) { note("fwNote", `<p>${esc(e.message)}</p>`, "bad"); }
   renderFlash();
 }
 $("fwFetchBtn").onclick = async () => {
   $("fwFetchBtn").disabled = true; note("fwNote", "<p>Downloading.</p>");
-  try { await setFirmware(await download("firmware.BF"), "firmware.BF"); }
-  catch (e) { note("fwNote", `<p>Download failed: ${esc(e.message)}. Try again, or get <code>firmware.BF</code> from the ${releaseLink} and choose it as a file.</p>`, "bad"); }
+  try { await setFirmware(await download("firmware.BF")); }
+  catch (e) { note("fwNote", `<p>Download failed: ${esc(e.message)}. Nothing was changed. Check the internet connection and try again.</p>`, "bad"); }
   $("fwFetchBtn").disabled = false;
 };
-$("fwFile").onchange = async e => { const f = e.target.files[0]; if (f) await setFirmware(new Uint8Array(await f.arrayBuffer()), f.name); };
-function sourceSwitch(name, gh, file) {
-  document.querySelectorAll(`input[name=${name}]`).forEach(r => r.onchange = () => { $(gh).classList.toggle("hidden", r.value !== "github"); $(file).classList.toggle("hidden", r.value === "github"); });
-}
-sourceSwitch("fwSrc", "fwGithub", "fwPick"); sourceSwitch("appSrc", "appGithub", "appPick");
 function renderFlash() {
   const cable = !!link && !link.dead;
   $("ckCable").classList.toggle("ok", cable); $("ckFile").classList.toggle("ok", !!fw);
-  const missing = !fw ? "Choose the firmware first." : !$("ackId").checked || !$("ackBackup").checked || !$("ackPower").checked ? "Tick the three boxes first." : "";
+  const missing = !fw ? "Download the firmware first." : !$("ackId").checked || !$("ackBackup").checked || !$("ackPower").checked ? "Tick the three boxes first." : "";
   $("flashBtn").disabled = !!missing; $("flashWhy").textContent = missing;
 }
 ["ackId", "ackBackup", "ackPower"].forEach(id => $(id).onchange = renderFlash);
@@ -1377,8 +1366,8 @@ $("probeBtn").onclick = () => job("Checking flash mode", { keep: "Nothing is wri
 const FLASH_AGAIN = `<ol><li>Turn the radio off, and check both ends of the cable.</li><li>Hold both small side buttons and turn the radio on. The screen stays black.</li><li>Press <b>Flash again</b>.</li></ol>`;
 $("flashBtn").onclick = async () => {
   if (!fw) return;
-  const f = fw; // this file, whatever gets chosen later
-  if (await ask("Flash the firmware?", `<p><b>${f.known ? "Kestrel " + RELEASE.tag : esc(f.name)}</b> replaces the radio's firmware. A radio with stock firmware can't go back to it.</p><p>The radio has to be in flash mode, with a black screen.</p>`, "Flash firmware")) flash(f);
+  const f = fw;
+  if (await ask("Flash the firmware?", `<p><b>Kestrel ${RELEASE.tag}</b> replaces the radio's firmware. A radio with stock firmware can't go back to it.</p><p>The radio has to be in flash mode, with a black screen.</p>`, "Flash firmware")) flash(f);
 };
 function flash(f) {
   let writing = false;
@@ -1422,16 +1411,10 @@ const APP_LABELS = ["Settings", "Channels", "Locator", "Spectrum", "Band sweep",
 let newApps = new Array(SLOT_COUNT).fill(null); // {name, file, data, release}
 let onRadio = new Array(SLOT_COUNT).fill(undefined); // undefined: not read; null: empty; else {name, same}
 const selected = new Set();
-async function addApp(path, data, notes) {
-  const file = path.split("/").pop(), m = /^(\d+)-.*\.app$/i.exec(file); let slot = m ? +m[1] : -1;
-  if (slot < 0 || slot >= SLOT_COUNT) { notes.push(`${file}: the name has to start with its slot, 0 to 15, like 8-fm-radio.app`); return; }
-  try {
-    const name = parseApp(data);
-    if (isSettings(name)) slot = 0;
-    else if (slot === 0) { notes.push(`${file}: the first place, slot 0, is kept for Settings. Start the file name with another number`); return; }
-    if (newApps[slot]) notes.push(`${file}: replaces ${newApps[slot].file}, which has the same slot`);
-    newApps[slot] = { name, file, data, home: slot, release: RELEASE.sums["apps/" + file] === await sha256(data) }; selected.add(slot);
-  } catch (e) { notes.push(`${file}: ${e.message}`); }
+// path: the release's own file, such as apps/8-fm-radio.app. Its number is its usual slot.
+async function addApp(path) {
+  const data = await download(path), file = path.split("/").pop(), slot = parseInt(file, 10);
+  newApps[slot] = { name: parseApp(data), file, data, home: slot, release: true }; selected.add(slot);
 }
 // Puts the new apps in the radio's own order, or in the usual one. -> how many are somewhere else than usual
 function arrange(names) {
@@ -1439,7 +1422,6 @@ function arrange(names) {
   selected.clear(); newApps.forEach((a, s) => { if (a && picked.has(a)) selected.add(s); });
   return newApps.filter((a, s) => a && a.home !== s && names[s] === a.name && $("appKeep").checked).length;
 }
-const addSettings = async notes => addApp("0-settings.app", await download("apps/0-settings.app"), notes);
 async function followOrder(c) {
   const names = []; for (let s = 0; s < SLOT_COUNT; s++) names.push(appName(await c.readRaw(slotAddr(s), 64)));
   return { names, moved: arrange(names) };
@@ -1452,26 +1434,12 @@ const orderText = n => n ? `<p>${n === 1 ? "1 app isn't" : `${n} apps aren't`} i
 function clearApps() { newApps.fill(null); selected.clear(); onRadio = onRadio.map(a => a && { name: a.name }); }
 $("appFetchBtn").onclick = async () => {
   $("appFetchBtn").disabled = true; clearApps(); renderApps();
-  const paths = Object.keys(RELEASE.sums).filter(p => p.startsWith("apps/")), notes = [];
+  const paths = Object.keys(RELEASE.sums).filter(p => p.startsWith("apps/"));
   try {
-    for (let i = 0; i < paths.length; i++) { note("appNote", `<p>Downloading ${i + 1} of ${paths.length}.</p>`); await addApp(paths[i], await download(paths[i]), notes); }
+    for (let i = 0; i < paths.length; i++) { note("appNote", `<p>Downloading ${i + 1} of ${paths.length}.</p>`); await addApp(paths[i]); }
     note("appNote", `<p>All ${paths.length} apps are ready. Their checksums match the ${RELEASE.tag} release.</p>`, "ok");
-  } catch (e) { note("appNote", `<p>Download failed: ${esc(e.message)}. Try again, or get <code>apps.zip</code> from the ${releaseLink} and choose it as a file.</p>`, "bad"); }
+  } catch (e) { note("appNote", `<p>Download failed: ${esc(e.message)}. Check the internet connection and try again.</p>`, "bad"); }
   $("appFetchBtn").disabled = false; renderApps();
-};
-$("appFile").onchange = async e => {
-  clearApps(); const notes = [];
-  for (const f of e.target.files) {
-    try {
-      const u8 = new Uint8Array(await f.arrayBuffer());
-      if (/\.zip$/i.test(f.name)) { for (const z of await readZip(u8)) if (/\.app$/i.test(z.name)) await addApp(z.name, z.data, notes); }
-      else await addApp(f.name, u8, notes);
-    } catch (err) { notes.push(`${f.name}: ${err.message}`); }
-  }
-  const n = newApps.filter(Boolean).length; let extra = "";
-  if (n && !newApps[0]) try { await addSettings(notes); extra = ` Settings ${RELEASE.tag} is added: every radio needs it.`; } catch (err) { notes.push(`Settings isn't among these files, and downloading it failed: ${err.message}`); }
-  note("appNote", `<p>${n ? plural(n, "app") + " ready." + extra : "No usable apps in there."}</p>` + (notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""), !n ? "bad" : notes.length ? "warn" : "ok");
-  renderApps();
 };
 const settingsDone = () => !newApps[0] || !!(onRadio[0] && onRadio[0].same); // Settings isn't a choice: it's installed unless the radio is known to have it
 function renderApps() {
@@ -1481,7 +1449,7 @@ function renderApps() {
     return `<tr><td><input type="checkbox" data-slot="${s}" aria-label="Install ${esc(a ? a.name : label)}" ${a && s ? "" : "disabled"} ${selected.has(s) ? "checked" : ""}></td>
       <td class="num">${s + 1}. ${esc(a ? a.name : r ? r.name : label)}${s ? "" : ' <span class="soft">always first</span>'}</td>
       <td>${r === undefined ? '<span class="soft">not read</span>' : r === null ? '<span class="soft">Empty</span>' : r.failed ? '<span class="wrong">not installed</span>' : r.same ? '<span class="good">up to date</span>' : a && r.same === false ? `<span class="careful">${r.name === a.name ? "different version" : esc(r.name) + ", another app"}</span>` : esc(r.name)}</td>
-      <td>${a ? `${esc(a.file)}${a.release ? "" : ' <span class="careful">not a release file</span>'}` : '<span class="soft">none</span>'}</td></tr>`;
+      <td>${a ? `${esc(a.file)}` : '<span class="soft">none</span>'}</td></tr>`;
   }).join("");
   renderAppButtons();
 }
@@ -1504,7 +1472,7 @@ $("appReadBtn").onclick = () => job("Reading the installed apps", { keep: "This 
   newApps.forEach((a, s) => { if (a) { if (onRadio[s] && onRadio[s].same) selected.delete(s); else selected.add(s); } });
   renderApps();
   const have = onRadio.filter(Boolean).length, todo = [...selected].length, any = newApps.some(Boolean);
-  return { title: `${plural(have, "app")} on the radio`, body: any ? `<p>${todo ? `${todo} of the new files differ or are missing on the radio. They're selected.` : "All of them match the new files. There's nothing to install."}</p>${newApps[0] && !isSettings(first) ? `<p>Settings isn't first on this radio. Installing puts it there${first === null ? "" : `, and moves ${esc(first)} to another place`}.</p>` : ""}${orderText(moved)}` : "<p>Choose the new apps to compare them with these.</p>" };
+  return { title: `${plural(have, "app")} on the radio`, body: any ? `<p>${todo ? `${todo} of the new files differ or are missing on the radio. They're selected.` : "All of them match the new files. There's nothing to install."}</p>${newApps[0] && !isSettings(first) ? `<p>Settings isn't first on this radio. Installing puts it there${first === null ? "" : `, and moves ${esc(first)} to another place`}.</p>` : ""}${orderText(moved)}` : "<p>Download the new apps to compare them with these.</p>" };
 });
 $("appInstallBtn").onclick = () => install();
 // One install. want: the slots to write. Until it's settled, nothing has been written and the order can still change; after that,
@@ -1583,7 +1551,7 @@ function install(st = newInstall(selected)) {
 // Right after flashing: Settings by itself, without asking. -> what to tell about it
 async function installSettings(ctx) {
   try {
-    if (!newApps[0]) { await addSettings([]); if (!newApps[0]) throw new Error("the file is damaged"); }
+    if (!newApps[0]) await addApp("apps/0-settings.app");
     const st = { ...newInstall(new Set([0])), auto: true }, run = newRun();
     await sessions(ctx, c => writeApps(ctx, c, st, run));
     if (run.bad.length) throw new Error("it read back wrong three times");
