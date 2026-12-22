@@ -43,9 +43,8 @@ struct State {
     plot_n: u8,
     /// Peak elevation of the whole pass, for the gauge's high-water mark.
     max_el_cdeg: i16,
-    /// Where the "you are here" dot was last drawn, so it can be erased.
-    dot_x: i16,
-    dot_y: i16,
+    /// What the sky map shows: the dot's place and the past part (0: nothing).
+    shown_plot: u32,
     /// Lit segment count the S-meter currently shows.
     shown_lit: i16,
 }
@@ -82,8 +81,7 @@ static mut STATE: State = State {
     dirty: true,
     plot_n: 0,
     max_el_cdeg: 0,
-    dot_x: 0,
-    dot_y: 0,
+    shown_plot: 0,
     shown_lit: -1,
 };
 
@@ -143,9 +141,6 @@ fn enter(api: &Api) -> AppResult {
     st.last_secs = (api.utc_get)();
     interpolate(api, st, st.last_secs);
     build_plot(api, st);
-    let (dx, dy) = project(st.az_cdeg, st.el_cdeg);
-    st.dot_x = dx;
-    st.dot_y = dy;
     st.shown_lit = -1;
     st.full = true;
     st.dirty = true;
@@ -433,6 +428,7 @@ fn draw(api: &Api) -> AppResult {
         st.full = false;
         st.dirty = true;
         st.shown_lit = -1;
+        st.shown_plot = 0;
     }
     if st.dirty {
         st.dirty = false;
@@ -456,6 +452,14 @@ fn draw_chrome(api: &Api, st: &State) {
     let n = st.head.name_len();
     if n > 0 {
         text(api, 3, 1, &st.head.name[..n], WHITE, TITLE_BG, F6);
+    }
+    for (x, y, t) in [
+        (PLOT_CX - 2, PLOT_CY - PLOT_R - 9, b"N"),
+        (PLOT_CX - 2, PLOT_CY + PLOT_R + 2, b"S"),
+        (PLOT_CX + PLOT_R + 2, PLOT_CY - 4, b"E"),
+        (PLOT_CX - PLOT_R - 7, PLOT_CY - 4, b"W"),
+    ] {
+        text(api, x, y, t, GRAY, BLACK, F5);
     }
     hint(api, b"U/D SQL   MENU gain   BND W/N");
 }
@@ -626,29 +630,19 @@ fn build_plot(api: &Api, st: &mut State) {
     let n = (st.calib.count as usize).min(MAX_CALIB_SAMPLES);
     let plot = unsafe { &mut *core::ptr::addr_of_mut!(PLOT) };
 
-    const CHUNK: usize = 8;
-    let mut raw = [0u8; CHUNK * CALIB_SAMPLE_SIZE];
+    let mut raw = [0u8; CALIB_SAMPLE_SIZE];
     let mut max = 0i16;
-    let mut i = 0;
-    while i < n {
-        let k = (n - i).min(CHUNK);
+    for i in 0..n {
         (api.nor_read)(
-            CALIB_ADDR
-                + CALIB_HEADER_SIZE as u32
-                + (i * CALIB_SAMPLE_SIZE) as u32,
+            CALIB_ADDR + (CALIB_HEADER_SIZE + i * CALIB_SAMPLE_SIZE) as u32,
             raw.as_mut_ptr(),
-            (k * CALIB_SAMPLE_SIZE) as u32,
+            CALIB_SAMPLE_SIZE as u32,
         );
-        for j in 0..k {
-            let s = decode_sample(&raw[j * CALIB_SAMPLE_SIZE..]);
-            let (x, y) = project(s.az_cdeg, s.el_cdeg);
-            plot[2 * (i + j)] = x as u8;
-            plot[2 * (i + j) + 1] = y as u8;
-            if s.el_cdeg > max {
-                max = s.el_cdeg;
-            }
-        }
-        i += k;
+        let s = decode_sample(&raw);
+        let (x, y) = project(s.az_cdeg, s.el_cdeg);
+        plot[2 * i] = x as u8;
+        plot[2 * i + 1] = y as u8;
+        max = max.max(s.el_cdeg);
     }
     st.plot_n = n as u8;
     st.max_el_cdeg = max;
@@ -658,70 +652,71 @@ fn point(plot: &[u8], i: usize) -> (i16, i16) {
     (plot[2 * i] as i16, plot[2 * i + 1] as i16)
 }
 
+/// The sky map: the rim is the horizon, the centre overhead, north up. Rings
+/// at 30 and 60 degrees; the pass from green (rise) to red (set), its past
+/// part dim; the satellite a yellow dot. Each row goes to the screen in its
+/// final colours, and only when the dot or the past part moved.
 fn draw_plot(api: &Api, st: &mut State) {
-    (api.fill_rect)(st.dot_x - 3, st.dot_y - 3, 7, 7, BLACK);
-
-    (api.draw_circle)(PLOT_CX, PLOT_CY, PLOT_R as u16, GRAY, false);
-    (api.draw_circle)(PLOT_CX, PLOT_CY, 16, DIM, false); // 30 deg
-    (api.draw_circle)(PLOT_CX, PLOT_CY, 8, DIM, false); // 60 deg
-    text(
-        api,
-        PLOT_CX - 2,
-        PLOT_CY - PLOT_R - 9,
-        b"N",
-        GRAY,
-        BLACK,
-        F5,
-    );
-    text(
-        api,
-        PLOT_CX - 2,
-        PLOT_CY + PLOT_R + 2,
-        b"S",
-        GRAY,
-        BLACK,
-        F5,
-    );
-    text(
-        api,
-        PLOT_CX + PLOT_R + 2,
-        PLOT_CY - 4,
-        b"E",
-        GRAY,
-        BLACK,
-        F5,
-    );
-    text(
-        api,
-        PLOT_CX - PLOT_R - 7,
-        PLOT_CY - 4,
-        b"W",
-        GRAY,
-        BLACK,
-        F5,
-    );
+    const HALF: i16 = PLOT_R + 1;
+    const SIDE: usize = 2 * HALF as usize + 1;
+    const LEFT: i16 = PLOT_CX - HALF;
 
     let plot = unsafe { &*core::ptr::addr_of!(PLOT) };
     let n = st.plot_n as usize;
-    let cur = st.last_secs.saturating_sub(st.calib.t0)
-        / st.calib.step_s.max(1) as u32;
-    for i in 1..n {
-        let (x0, y0) = point(plot, i - 1);
-        let (x1, y1) = point(plot, i);
-        let c = if (i as u32) <= cur { PAST } else { CYAN };
-        (api.draw_line)(x0, y0, x1, y1, c);
+    let cur = st.last_secs.saturating_sub(st.calib.t0) / st.calib.step_s.max(1) as u32;
+    let (sx, sy) = project(st.az_cdeg, st.el_cdeg);
+    let now = 1 << 31 | cur.min(255) << 16 | (sx as u32) << 8 | sy as u32;
+    if st.shown_plot == now {
+        return;
     }
-    if n > 1 {
-        let (x, y) = point(plot, 0);
-        (api.draw_circle)(x, y, 1, GREEN, true);
-        let (x, y) = point(plot, n - 1);
-        (api.draw_circle)(x, y, 1, RED, true);
-    }
+    st.shown_plot = now;
 
-    let (x, y) = project(st.az_cdeg, st.el_cdeg);
-    (api.draw_circle)(x, y, 3, YELLOW, true);
-    st.dot_x = x;
-    st.dot_y = y;
+    let mut row = [0u16; SIDE];
+    for y in PLOT_CY - HALF..=PLOT_CY + HALF {
+        let dy = (y - PLOT_CY) as i32;
+        for (k, p) in row.iter_mut().enumerate() {
+            let dx = k as i32 - HALF as i32;
+            let d = dx * dx + dy * dy;
+            let on = |r: i32| d > r * r - r && d <= r * r + r;
+            *p = if on(PLOT_R as i32) {
+                GRAY
+            } else if on(16) || on(8) {
+                DIM
+            } else {
+                BLACK
+            };
+        }
+        let mut set = |x: i16, c: u16| {
+            if let Some(p) = row.get_mut((x - LEFT) as usize) {
+                *p = c;
+            }
+        };
+        for i in 1..n {
+            let (x0, y0) = point(plot, i - 1);
+            let (x1, y1) = point(plot, i);
+            if y < y0.min(y1) || y > y0.max(y1) {
+                continue;
+            }
+            let (dx, dy) = (x1 - x0, y1 - y0);
+            let len = dx.abs().max(dy.abs()).max(1);
+            for k in 0..=len {
+                if y0 + dy * k / len == y {
+                    set(x0 + dx * k / len, if i as u32 <= cur { PAST } else { CYAN });
+                }
+            }
+        }
+        // Rise, set, and the satellite on top.
+        let ends = [point(plot, 0), point(plot, n - 1), (sx, sy)];
+        for (i, &(x, cy)) in ends.iter().enumerate() {
+            let r = if i == 2 { 2 } else { 1 };
+            for d in -r..=r {
+                if d * d + (y - cy) * (y - cy) <= r * r + 1 {
+                    set(x + d, [GREEN, RED, YELLOW][i]);
+                }
+            }
+        }
+        (api.blit)(LEFT, y, SIDE as u16, 1, row.as_ptr());
+    }
 }
 
 fn draw_smeter(api: &Api, st: &mut State) {

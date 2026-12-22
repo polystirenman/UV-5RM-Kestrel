@@ -100,6 +100,8 @@ python3 tools/cps_tool.py PORT app \
 Each app is read back and checked after it's written. Slots 9–15 need the v1.1 firmware or later:
 flash it first.
 
+**Updating from v1.1.5:** nothing to flash; install `6-satellite.app` again.
+
 **Updating from v1.1.4:** the firmware hasn't changed, so there's nothing to flash. Install these eleven
 apps again: slots 3–7, 9–13 and 15 in the command above. To keep it simple, you can also install all sixteen.
 

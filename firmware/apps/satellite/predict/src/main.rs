@@ -17,6 +17,7 @@ static mut API_PTR: *const Api = core::ptr::null();
 /// segment is the scarcer of the two.
 static mut SCRATCH: [u8; RECORD_SIZE] = [0; RECORD_SIZE];
 
+const LOOK_BACK_S: u32 = 1200;
 const COARSE_STEP: u32 = 120;
 
 const HORIZON_S: u32 = 24 * 3600;
@@ -213,28 +214,31 @@ fn scan(
     base: u8,
 ) -> Result<u8, u8> {
     let mut count = 0u8;
-    let mut prev = ctx.elevation(now).ok_or(ST_DECAYED)?;
-    let mut aos = (prev > 0.0).then_some(now);
+    // From 20 minutes ago, so a pass in progress keeps its real rise. One that
+    // was up even then counts from now: the pass table holds 21 minutes.
+    let mut t = now.saturating_sub(LOOK_BACK_S);
+    let mut prev = ctx.elevation(t).ok_or(ST_DECAYED)?;
+    let mut aos = now;
     let end = now + HORIZON_S;
-    let mut t = now;
 
     while t + COARSE_STEP <= end && count < MAX_PASSES as u8 {
         let t2 = t + COARSE_STEP;
         let e2 = ctx.elevation(t2).ok_or(ST_DECAYED)?;
-        if prev < 0.0 && !(e2 < 0.0) {
-            aos = Some(ctx.cross(t, t2, true));
-        } else if !(prev < 0.0) && e2 < 0.0 {
-            if let Some(a) = aos.take() {
-                let los = ctx.cross(t, t2, false);
-                let max_el = sample(api, ctx, a, los, None)?;
+        let up = !(e2 < 0.0);
+        if (prev < 0.0) == up {
+            let x = ctx.cross(t, t2, up);
+            if up {
+                aos = x;
+            } else if x > now {
+                let max_el = sample(api, ctx, aos, x, None)?;
                 if max_el >= MIN_MAX_EL_CDEG {
                     write_pass_entry(
                         api,
                         base + count,
                         sat_index,
                         count,
-                        a,
-                        los,
+                        aos,
+                        x,
                         max_el,
                     );
                     count += 1;
