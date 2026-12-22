@@ -933,17 +933,14 @@ impl<'a> Fd6818<'a> {
         self.write_reg(syst, REG_FSK_BAUD, word2);
     }
 
-    /// True once a new decoded DTMF digit is ready (RX use)
-    pub fn dtmf_digit_ready(&mut self, syst: &mut SYST) -> bool {
-        if self.read_reg(syst, REG_WORK_MODE) & WORK_MODE_DTMF == 0 {
+    /// True once a new decoded DTMF digit is ready (RX use), from this
+    /// poll's REG_STATUS; the mode register is read only when its bit is set.
+    pub fn dtmf_digit_ready(&mut self, syst: &mut SYST, status: u16) -> bool {
+        if status & 0x0001 == 0 || self.read_reg(syst, REG_WORK_MODE) & WORK_MODE_DTMF == 0 {
             return false;
         }
-        if self.read_reg(syst, REG_STATUS) & 0x0001 != 0 {
-            self.write_reg(syst, REG_INT_CLEAR, 0x0000);
-            true
-        } else {
-            false
-        }
+        self.write_reg(syst, REG_INT_CLEAR, 0x0000);
+        true
     }
 
     /// Last decoded DTMF digit nibble, in `DTMF_KEYPAD` order.
@@ -1277,12 +1274,22 @@ impl<'a> Fd6818<'a> {
         }
     }
 
-    pub fn tail_detected(&mut self, syst: &mut SYST) -> bool {
-        self.read_reg(syst, REG_STATUS) & STATUS_TAIL_DETECTED != 0
+    /// REG_STATUS, read once per squelch poll: the tail, squelch, tone and
+    /// DTMF bits all come from this one read (each bus transaction is heard
+    /// faintly while the speaker is on).
+    pub fn status(&mut self, syst: &mut SYST) -> u16 {
+        self.read_reg(syst, REG_STATUS)
     }
 
-    pub fn subaudio_matched(&mut self, syst: &mut SYST) -> bool {
-        let status = self.read_reg(syst, REG_STATUS);
+    pub fn tail_in(status: u16) -> bool {
+        status & STATUS_TAIL_DETECTED != 0
+    }
+
+    pub fn sq_open_in(status: u16) -> bool {
+        status & STATUS_SQ_OPEN != 0
+    }
+
+    pub fn subaudio_in(&self, status: u16) -> bool {
         let bit = match self.rx_match_bit {
             SubaudioMatchBit::Ctcss => STATUS_SUBAUDIO_MATCH,
             SubaudioMatchBit::DcsNormal => STATUS_DCS_MATCH_NORMAL,

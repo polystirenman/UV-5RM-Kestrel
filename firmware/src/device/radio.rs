@@ -570,8 +570,8 @@ impl<'a> Radio<'a> {
 
     /// A DTMF digit the decoder (on since `enter_rx`) heard, while the audio
     /// is open: from the signal being listened to, not noise or another tone.
-    pub fn take_dtmf(&mut self, syst: &mut SYST) -> Option<u8> {
-        (self.audio_open && self.fd6818.dtmf_digit_ready(syst))
+    pub fn take_dtmf(&mut self, syst: &mut SYST, status: u16) -> Option<u8> {
+        (self.audio_open && self.fd6818.dtmf_digit_ready(syst, status))
             .then(|| self.fd6818.read_dtmf_digit(syst))
     }
 
@@ -780,16 +780,18 @@ impl<'a> Radio<'a> {
         self.fd6818.squelch_open(syst)
     }
 
+    #[inline(never)]
     pub fn poll_squelch(
         &mut self,
         syst: &mut SYST,
         debounce_ticks: u8,
-    ) -> bool {
+    ) -> u16 {
+        let status = self.fd6818.status(syst);
         // A tail heard with the audio open, or still heard during the hold
         // it started, (re)starts the hold.
         if (self.audio_open || self.sq_debounce < 0)
             && !self.monitor
-            && self.fd6818.tail_detected(syst)
+            && Fd6818::tail_in(status)
         {
             self.audio_open = false;
             self.sq_debounce = -TAIL_HOLD_POLLS;
@@ -800,10 +802,10 @@ impl<'a> Radio<'a> {
                 self.cfg.modulation,
             );
             self.set_speaker(false);
-            return false;
+            return status;
         }
 
-        let rssi_open = self.fd6818.squelch_open(syst);
+        let rssi_open = Fd6818::sq_open_in(status);
 
         if rssi_open != self.rssi_open {
             self.rssi_debounce += 1;
@@ -819,7 +821,7 @@ impl<'a> Radio<'a> {
         let tone_ok = match self.cfg.subaudio_rx {
             SubAudio::None => true,
             SubAudio::Ctcss(_) | SubAudio::Dcs { .. } => {
-                self.fd6818.subaudio_matched(syst)
+                self.fd6818.subaudio_in(status)
             }
         };
         let open = self.monitor || (rssi_open && tone_ok);
@@ -849,7 +851,7 @@ impl<'a> Radio<'a> {
         } else {
             self.sq_debounce = 0;
         }
-        self.audio_open
+        status
     }
 
     pub fn stop_for_app(&mut self, syst: &mut SYST) {

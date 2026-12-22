@@ -72,7 +72,7 @@ You want `BOOTLOADER ANSWERED`.
 ## 3. Flash the firmware
 
 ```
-python3 tools/flash_bf.py release/firmware.BF PORT fca8dae24b697842
+python3 tools/flash_bf.py release/firmware.BF PORT c0ea3d1bf46c4515
 ```
 
 The last argument is the start of the file's SHA-256 (see `release/SHA256SUMS`); the tool refuses a
@@ -102,6 +102,8 @@ flash it first.
 
 **Updating from v1.0.x:** flash the new firmware, then install `0-settings.app` (it has the new
 Brightness setting) and slots 9–15. Slots 1–8 haven't changed.
+
+**Updating from v1.1.3:** flash the new firmware. The apps haven't changed.
 
 **Updating from v1.1.0, v1.1.1 or v1.1.2:** flash the new firmware, then install `0-settings.app` again. The other apps
 haven't changed, except `8-fm-radio.app` since v1.1.0.

@@ -1,6 +1,6 @@
 # Kestrel user manual
 
-For Kestrel v1.1.3 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+For Kestrel v1.1.4 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
 the main screen, the keys, scanning, every setting and all sixteen apps. To install the
 firmware, use the [web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/) in your browser, or the Python tools
 in [INSTALL.md](INSTALL.md).
@@ -353,7 +353,10 @@ Quicker: tune A to one end and B to the other, then `#` `5`. `#` `7` opens Spect
 - **On a channel**, the scan goes through the channels in the band selection that have **Scan**
   switched on (Settings → This channel → Scan this one, or the Channels app).
 - **On the VFO**, it steps through the custom range, or through the whole tuning range if none is
-  set (jumping 560–740 MHz, which the radio can't receive).
+  set (jumping 560–740 MHz, which the radio can't receive). It only looks at your tuning steps, so
+  pick a step that lands on the frequencies you expect.
+
+It checks about ten channels or steps a second.
 
 When it finds a signal it stops, if the audio opens within a second (a signal without the
 channel's tone is passed by). What happens next is **Settings → All channels → Scan mode**:
@@ -374,7 +377,7 @@ While scanning:
 - **EXIT** or **hold #** stops.
 
 **Priority channel:** with one set (`#` `9` on a channel), the scan checks it every ten channels
-(about twice a second) and goes there when it's active.
+(about once a second) and goes there when it's active.
 
 For scanning whole bands with hit lists, see the [Scanner](#scanner), [Band sweep](#band-sweep) and
 [Spectrum](#spectrum) apps.
@@ -1057,6 +1060,7 @@ CSV's Mode column sets FM, AM or USB per channel.
 | Hiss between transmissions | Squelch too low: raise it until quiet |
 | UP / DOWN skip channels | They're outside the band selection: BAND → All |
 | A channel never comes up in a scan | Its Scan is off (Settings → This channel → Scan) |
+| A VFO scan passes a signal | The signal is between two tuning steps: pick another step or start frequency. Or the squelch is too high |
 | Scanning the VFO takes forever | No custom range is set, so it scans everything: BAND → Custom, or a ready-made range |
 | Keys do nothing | The keys are locked: hold **\*** |
 | Hold MENU shows no tiles | Dual watch is on (hold 7 to turn it off) |

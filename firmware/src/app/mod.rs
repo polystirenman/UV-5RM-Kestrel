@@ -1294,10 +1294,12 @@ impl<'a> App<'a> {
     pub fn fm_radio_mut(&mut self) -> &mut FmRadio<'a> {
         &mut self.fm_radio
     }
+    #[inline(never)]
     pub fn poll_squelch(&mut self, syst: &mut SYST, db: u8) {
         let was = self.radio.audio_is_open();
-        let opened = self.radio.poll_squelch(syst, db) && !was;
-        let dtmf = self.radio.take_dtmf(syst);
+        let status = self.radio.poll_squelch(syst, db);
+        let opened = self.radio.audio_is_open() && !was;
+        let dtmf = self.radio.take_dtmf(syst, status);
         // Only on the main screen (or its scan): an app holding the receiver
         // may be tuned anywhere, not on the side's frequency.
         if !matches!(self.mode, Mode::Standby | Mode::Scan) {

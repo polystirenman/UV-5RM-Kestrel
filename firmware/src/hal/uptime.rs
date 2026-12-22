@@ -29,7 +29,12 @@ pub fn sleep(n: u16) {
     while now().wrapping_sub(start) < n {
         tmr.ists().write(|w| w.c1if().clear_bit());
         cortex_m::peripheral::NVIC::unpend(pac::Interrupt::TMR3);
-        cortex_m::asm::wfe();
+        // Not while the speaker amp (PB7) is on: the processor's
+        // sleep-to-redraw current step dips the supply, heard as a faint
+        // click with every screen update.
+        if unsafe { (*pac::Gpiob::ptr()).odt().read().bits() } & 1 << 7 == 0 {
+            cortex_m::asm::wfe();
+        }
     }
 }
 

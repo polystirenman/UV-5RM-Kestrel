@@ -412,7 +412,11 @@ fn main() -> ! {
         }
 
         if fast_tick.is_multiple_of(15) {
-            if !app.is_transmitting()
+            // The signal reading 8 times a second, not every frame: each new
+            // value repaints the meter text, and that bus traffic is heard
+            // while the speaker is on.
+            if fast_tick.is_multiple_of(60)
+                && !app.is_transmitting()
                 && !app.power_save_is_asleep()
                 && !running_app
             {

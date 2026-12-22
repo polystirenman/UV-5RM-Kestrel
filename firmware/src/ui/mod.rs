@@ -109,6 +109,24 @@ fn digits(b: &mut [u8; 11], mut v: u32, width: usize, radix: u32) -> usize {
     i.min(b.len() - width.min(b.len()))
 }
 
+/// A tone as text: "OFF", "88.5" or "D023N". One copy for the main screen's
+/// chip and the apps' `subaudio_format`.
+#[inline(never)]
+pub fn tone_value(t: &mut TextBuf<16>, tone: crate::device::radio::SubAudio) {
+    use crate::device::radio::SubAudio;
+    match tone {
+        SubAudio::None => {
+            t.write_str("OFF").ok();
+        }
+        SubAudio::Ctcss(v) => {
+            let _ = (t.u(v as u32 / 10), t.write_str("."), t.u(v as u32 % 10));
+        }
+        SubAudio::Dcs { code, inverted } => {
+            let _ = (t.write_str("D"), t.num(code as u32, 3, b'0', 8), t.write_str(if inverted { "I" } else { "N" }));
+        }
+    }
+}
+
 /// Appends what fits; shared by every `TextBuf` size.
 #[inline(never)]
 fn push(buf: &mut [u8], len: &mut usize, s: &str) {

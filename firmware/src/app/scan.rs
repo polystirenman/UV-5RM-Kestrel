@@ -7,7 +7,10 @@ use cortex_m::peripheral::SYST;
 // polls every 5th 2 ms pass), so the scan stays as fast as the loop. The
 // holds are real time, in uptime units of 100 us: they were once written
 // as 50 ms ticks and came out 4-5 times too short.
-const SCAN_STEP_DWELL_TICKS: u16 = 2; // the squelch debounce (2 polls) fits
+/// About 100 ms a step with the retune. The chip needs time to report a
+/// signal after each retune: 2 ticks (chosen when a tick was taken for
+/// 50 ms) left it some 20 ms, and the scan ran past signals.
+const SCAN_STEP_DWELL_TICKS: u16 = 7;
 const SQUELCH_DEBOUNCE_TICKS: u8 = 3;
 const SCAN_LOST_TIME: u32 = 50_000; // 5 s
 const SCAN_FIND_TIME: u32 = 10_000; // 1 s
@@ -309,7 +312,7 @@ pub(super) fn dispatch(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
     }
 }
 
-const PRIO_EVERY: u8 = 10; // hops of ~35 ms: about every 0.4 s
+const PRIO_EVERY: u8 = 10; // hops of ~100 ms: about every second
 
 /// The priority channel, number + 1 (0 = none), in settings bytes 67-68:
 /// spare boot-text bytes the settings app keeps as they are.

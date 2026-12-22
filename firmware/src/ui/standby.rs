@@ -72,6 +72,8 @@ pub(super) struct Cache {
     /// The squelch screen's readings as last drawn.
     sq: u64,
     panel: u32,
+    /// What the card borders' colours depend on, as last painted.
+    border: u8,
 }
 
 impl Cache {
@@ -85,6 +87,7 @@ impl Cache {
             toast: 0,
             sq: 0,
             panel: 0,
+            border: 0xFF,
         }
     }
 }
@@ -409,9 +412,17 @@ where
     cache.toast = toast;
     cache.panel = key;
     // Cards: each side boxed with rounded corners, blue for
-    // the active side and dim grey for the other. Drawn last each tick, as
-    // the row repaints fill the whole width.
-    if !overlay_active && !app.tx_prohibited() {
+    // the active side and dim grey for the other. No row repaint reaches the
+    // border (they fill x 1..158, rows 1..44), so it is sent only after a full
+    // redraw or when its colour changes: repainting it every frame put a
+    // steady 30 Hz burst on the display bus, heard as crackle in RX.
+    // TX, audio open and the side heard set every colour; a master or dual
+    // watch change redraws everything.
+    let border = app.is_transmitting() as u8
+        | (app.audio_open() as u8) << 1
+        | (app.watching_index() as u8) << 2;
+    if !overlay_active && !app.tx_prohibited() && (did_full_redraw || border != cache.border) {
+        cache.border = border;
         for i in 0..2usize {
             if panel_side(app) != Some(i) {
                 // Activity shows on the card. Red while this side
@@ -960,6 +971,7 @@ fn state_code(app: &app::App, i: usize) -> u16 {
     }
 }
 
+#[inline(never)]
 fn draw_state<D>(lcd: &mut D, app: &app::App, i: usize, last: &mut Option<u16>, force: bool)
 where
     D: DrawTarget<Color = Rgb565>,
@@ -972,9 +984,15 @@ where
     if !force && *last == Some(code) {
         return;
     }
+    // The whole box only after a full redraw or a master change (its
+    // background colour may change); otherwise the text cells below cover it.
+    let fresh = force || last.is_none();
     *last = Some(code);
     let top = band_top(i);
-    fill(lcd, STATE_X, top + HDR_Y, SCREEN_W - 1 - STATE_X, 12, band_bg(app, i));
+    let bg = band_bg(app, i);
+    if fresh {
+        fill(lcd, STATE_X, top + HDR_Y, SCREEN_W - 1 - STATE_X, 12, bg);
+    }
     let mut t: TextBuf<8> = TextBuf::new();
     let (s, c) = match code {
         1 => ("TX", ALERT),
@@ -1001,7 +1019,13 @@ where
             (t.as_str(), DIM)
         }
     };
-    text(lcd, s, &FONT_6X10, SCREEN_W - 4 - s.len() as i32 * SMALL_W, top + HDR_BASE, c);
+    // Right-aligned, drawn with its background a cell at a time instead of
+    // pixel by pixel (the S-number changes with the signal, and each display
+    // write is heard faintly in RX); the gap to its left cleared.
+    let x = SCREEN_W - 4 - s.len() as i32 * SMALL_W;
+    let y = top + HDR_BASE - FONT_6X10.baseline as i32;
+    fill(lcd, STATE_X, y, x - STATE_X, FONT_6X10.character_size.height as i32, bg);
+    super::font::draw(lcd, s.as_bytes(), &FONT_6X10, x, y, c, Some(bg));
 }
 
 /// "Last heard" as unit << 12 | count (unit 0 s, 1 m, 2 h, 3 d), 0 for
@@ -1139,15 +1163,7 @@ fn tone_text(t: &mut TextBuf<16>, tx: SubAudio, rx: SubAudio) {
         }
     };
     t.write_str(prefix).ok();
-    match tone {
-        SubAudio::Ctcss(v) => {
-            let _ = (t.u(v as u32 / 10), t.write_str("."), t.u(v as u32 % 10));
-        }
-        SubAudio::Dcs { code, inverted } => {
-            let _ = (t.write_str("D"), t.num(code as u32, 3, b'0', 8), t.write_str(if inverted { "I" } else { "N" }));
-        }
-        SubAudio::None => {}
-    }
+    super::tone_value(t, tone);
 }
 
 /// Chips: mode, bandwidth, power, tone, repeater offset, reverse; outlined
@@ -1254,17 +1270,20 @@ where
     );
 }
 
+/// Segments `lo..hi` (capped at `total`) of a bar showing `level`: a level
+/// change repaints only the segments between the old and new level.
 fn draw_bar<D>(
     lcd: &mut D,
     x: i32,
     base_y: i32,
     level: u8,
     total: u8,
+    (lo, hi): (u8, u8),
     fixed: Option<Rgb565>,
 ) where
     D: DrawTarget<Color = Rgb565>,
 {
-    for i in 0..total {
+    for i in lo..hi.min(total) {
         if i < level {
             draw_seg(lcd, x, base_y, i, fixed);
         } else {
@@ -1332,6 +1351,7 @@ fn meter_state(app: &app::App) -> MeterState {
     }
 }
 
+#[inline(never)]
 fn draw_meter<D>(
     lcd: &mut D,
     app: &app::App,
@@ -1368,6 +1388,14 @@ fn draw_meter<D>(
     }
     let base_y = METER_TOP + METER_H - 2;
     let baseline = METER_TOP + FONT_5X8.baseline as i32 + 3;
+    // Each display write is heard faintly in RX: while the bar stays live,
+    // only the segments between the old and new level are sent.
+    let segs = match prev {
+        Some(p) if !mode_changed && p.live && state.live => {
+            (p.level.min(state.level), p.level.max(state.level))
+        }
+        _ => (0, u8::MAX),
+    };
 
     // The S-unit scale under the bar (not while transmitting: the mic bar).
     if mode_changed {
@@ -1391,6 +1419,7 @@ fn draw_meter<D>(
                 base_y,
                 state.level,
                 MIC_BAR_SEGS,
+                segs,
                 Some(ALERT),
             );
         }
@@ -1398,8 +1427,7 @@ fn draw_meter<D>(
     }
 
     if text_changed {
-        fill(lcd, 0, METER_TOP, S_METER_BAR_X - 3, METER_H, BG);
-        let mut line: TextBuf<20> = TextBuf::new();
+        let mut line: TextBuf<16> = TextBuf::new();
         if !state.live {
             line.write_str("Last ").ok();
         }
@@ -1424,13 +1452,19 @@ fn draw_meter<D>(
                 }
             }
         }
-        text(
+        // Padded with spaces to 16 cells (x 6..86, short of the bar at 90)
+        // and drawn with its background a cell at a time, not pixel by
+        // pixel: the spaces clear what is left of the old line. Nothing else
+        // is drawn in this strip, so the rows above and below stay blank.
+        line.write_str("                ").ok();
+        super::font::draw(
             lcd,
-            line.as_str(),
+            line.as_str().as_bytes(),
             &FONT_5X8,
             MARGIN,
-            baseline,
+            baseline - FONT_5X8.baseline as i32,
             if state.live { FG } else { DIM },
+            Some(BG),
         );
     }
     if level_changed {
@@ -1441,10 +1475,11 @@ fn draw_meter<D>(
                 base_y,
                 state.level,
                 S_METER_SEGS,
+                segs,
                 None,
             );
         } else {
-            draw_bar(lcd, S_METER_BAR_X, base_y, 0, S_METER_SEGS, None);
+            draw_bar(lcd, S_METER_BAR_X, base_y, 0, S_METER_SEGS, (0, u8::MAX), None);
             if state.level > 0 {
                 draw_seg(lcd, S_METER_BAR_X, base_y, state.level - 1, None);
             }

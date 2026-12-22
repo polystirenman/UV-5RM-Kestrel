@@ -1036,17 +1036,9 @@ extern "C" fn api_subaudio_format(v: i32, out: *mut u8, cap: u16) -> u16 {
     }
     let sub = subaudio_from_index(v);
     let mut buf: crate::ui::TextBuf<16> = crate::ui::TextBuf::new();
-    match sub {
-        crate::device::radio::SubAudio::None => {
-            let _ = buf.write_str("OFF");
-        }
-        crate::device::radio::SubAudio::Ctcss(hz) => {
-            let _ = (buf.u(hz as u32 / 10), buf.write_str("."), buf.u(hz as u32 % 10), buf.write_str("Hz"));
-        }
-        crate::device::radio::SubAudio::Dcs { code, inverted } => {
-            let _ = (buf.write_str("D"), buf.num(code as u32, 3, b'0', 8));
-            let _ = buf.write_str(if inverted { "I" } else { "N" });
-        }
+    crate::ui::tone_value(&mut buf, sub);
+    if matches!(sub, crate::device::radio::SubAudio::Ctcss(_)) {
+        let _ = buf.write_str("Hz");
     }
     let s = buf.as_str().as_bytes();
     let n = s.len().min(cap as usize);
