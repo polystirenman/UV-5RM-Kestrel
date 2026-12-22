@@ -100,13 +100,12 @@ python3 tools/cps_tool.py PORT app \
 Each app is read back and checked after it's written. Slots 9–15 need the v1.1 firmware or later:
 flash it first.
 
-**Updating from v1.0.x:** flash the new firmware, then install `0-settings.app` (it has the new
-Brightness setting) and slots 9–15. Slots 1–8 haven't changed.
+**Updating from v1.1.4:** the firmware hasn't changed, so there's nothing to flash. Install these eleven
+apps again: slots 3–7, 9–13 and 15 in the command above. To keep it simple, you can also install all sixteen.
 
-**Updating from v1.1.3:** flash the new firmware. The apps haven't changed.
+**Updating from anything older:** flash the new firmware, then install all sixteen apps again.
 
-**Updating from v1.1.0, v1.1.1 or v1.1.2:** flash the new firmware, then install `0-settings.app` again. The other apps
-haven't changed, except `8-fm-radio.app` since v1.1.0.
+If you changed the order of your apps, use your own slot numbers. Channels and settings stay on the radio.
 
 **Another order:** any app works in any slot; give the slot number you want in the command. Up to v1.1.2,
 keep Spectrum in slot 3 and Scanner in slot 7, because `#` `7` and a side key set to Text open those slots.

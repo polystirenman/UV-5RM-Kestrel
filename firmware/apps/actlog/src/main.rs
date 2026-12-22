@@ -15,6 +15,10 @@
 //!
 //! Without a clock set, times show as time since the session started.
 
+#[path = "../../shown.rs"]
+mod shown;
+use shown::Shown;
+
 use bf5rh_abi::{Api, AppEvent, AppResult};
 
 const KIND_SINGLE: u8 = 2;
@@ -745,16 +749,19 @@ fn put_pad(api: &Api, x: i16, y: i16, t: &[u8], w: usize, fg: u16, f: u8) {
 }
 
 /// Top bar: name, blue rule, the clock and a REC badge.
-fn title(api: &Api, s: &State, name: &[u8]) {
-    (api.fill_rect)(0, 0, 160, 10, BLACK);
-    (api.fill_rect)(0, 10, 160, 1, ACCENT);
-    put(api, 2, 1, name, WHITE, BLACK, F6);
+/// Only the clock is painted again after the first time.
+fn title(api: &Api, s: &State, first: bool) {
     let mut x = W - 2;
     if s.logging {
-        x -= 24;
-        (api.fill_rect)(x, 0, 24, 10, RED);
-        put(api, x + 3, 1, b"REC", WHITE, RED, F6);
-        x -= 2;
+        x -= 26;
+    }
+    if first {
+        (api.fill_rect)(0, 10, 160, 1, ACCENT);
+        put(api, 2, 1, b"Activity log", WHITE, BLACK, F6);
+        if s.logging {
+            (api.fill_rect)(x + 2, 0, 24, 10, RED);
+            put(api, x + 5, 1, b"REC", WHITE, RED, F6);
+        }
     }
     let secs = if s.logging { Some(now_s(s)) } else { unsafe { clock_now(&*API_PTR) } };
     if let Some(t) = secs {
@@ -797,6 +804,10 @@ fn hint(api: &Api, l1: &[u8], l2: &[u8]) {
 
 /// The screen last drawn in full; the live screen only repaints its values.
 static mut SHOWN: u8 = 255;
+static mut METER: (i32, bool) = (0, false);
+static mut LINES: Shown<3> = Shown::new();
+/// Entries logged when the recent ones were last painted.
+static mut LISTED: u32 = 0;
 
 fn draw(api: &Api) -> AppResult {
     let s = st();
@@ -815,7 +826,7 @@ fn draw(api: &Api) -> AppResult {
 
 fn draw_setup(api: &Api, s: &State) {
     bar(api, 0, 128, BLACK);
-    title(api, s, b"Activity log");
+    title(api, s, true);
     for (i, name) in FIELDS.iter().enumerate() {
         let y = 14 + i as i16 * 13;
         let selected = i as u8 == s.field;
@@ -881,11 +892,15 @@ fn draw_live(api: &Api, s: &State, first: bool) {
         (api.fill_rect)(36, 67, 120, 1, 0x2945);
         hint(api, b"# stop  * log  0 busiest", b"EXIT stop and leave");
     }
-    title(api, s, b"Activity log");
+    let lines = unsafe { &mut *core::ptr::addr_of_mut!(LINES) };
+    if first {
+        lines.clear();
+    }
+    title(api, s, first);
     let hz = if s.active { s.act_hz } else { freq_at(s, s.pos) };
     let mut f = Buf::new();
     f.freq(api, hz);
-    put_pad(api, (W - 9 * 9) / 2, 15, f.t(), 9, if s.active { GREEN } else { CYAN }, FQ);
+    lines.line(api, 0, 30, 130, (W - 9 * 9) / 2, 15, f.t(), if s.active { GREEN } else { CYAN }, BLACK, FQ);
     let mut l = Buf::new();
     let lc;
     if s.active {
@@ -900,16 +915,19 @@ fn draw_live(api: &Api, s: &State, first: bool) {
         l.s(if s.channels { b" ch" } else { b" steps" });
         lc = GRAY;
     }
-    put_pad(api, 4, 35, l.t(), 25, lc, F6);
-    // Signal meter while receiving, scan progress otherwise.
-    for k in 0..30i16 {
-        let lit = if s.active {
-            let dbm = s.act_rssi as i32 - RSSI_DBM_BASE;
-            (k as i32) < (dbm + 130) * 30 / 80
-        } else {
-            (k as u32) < s.pos as u32 * 30 / count(s).max(1) as u32
-        };
-        let c = if !lit {
+    lines.line(api, 1, 4, W, 4, 35, l.t(), lc, BLACK, F6);
+    // Signal meter while receiving, scan progress otherwise; the segments
+    // are painted only when their number changes.
+    let n = if s.active {
+        (s.act_rssi as i32 - RSSI_DBM_BASE + 130) * 30 / 80
+    } else {
+        (s.pos as u32 * 30 / count(s).max(1) as u32) as i32
+    };
+    let was = unsafe { &mut *core::ptr::addr_of_mut!(METER) };
+    let same = !first && *was == (n, s.active);
+    *was = (n, s.active);
+    for k in 0..if same { 0 } else { 30i16 } {
+        let c = if k as i32 >= n {
             0x18C3
         } else if !s.active {
             ACCENT
@@ -929,7 +947,11 @@ fn draw_live(api: &Api, s: &State, first: bool) {
     a.u(api, s.logged);
     a.s(b"  ");
     a.clock(now_s(s), s.tod_min >= 0);
-    put_pad(api, 4, 55, a.t(), 31, WHITE, F5);
+    lines.line(api, 2, 4, W, 4, 55, a.t(), WHITE, BLACK, F5);
+    if !first && unsafe { LISTED } == s.logged {
+        return;
+    }
+    unsafe { LISTED = s.logged };
     for (k, r) in s.recent.iter().enumerate() {
         let y = 71 + k as i16 * 9;
         if r.hz == 0 {

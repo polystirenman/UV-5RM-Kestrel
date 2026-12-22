@@ -17,6 +17,10 @@
 //!
 //! Keys: MENU save to the VFO (once found) · 0 start again · EXIT leave.
 
+#[path = "../../shown.rs"]
+mod shown;
+use shown::Shown;
+
 use bf5rh_abi::{Api, AppEvent, AppResult};
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
@@ -263,7 +267,7 @@ fn found_freq(api: &Api, st: &mut S) {
     st.phase = Phase::Tone;
     st.seen = -3;
     st.t_tone = now();
-    st.dirty = true;
+    st.full = true;
 }
 
 fn done(api: &Api, st: &mut S) {
@@ -352,34 +356,45 @@ fn hints(line: &[u8]) {
     }
 }
 
+static mut SHOWN: Shown<2> = Shown::new();
+
 #[inline(never)]
 fn draw(api: &Api) {
     let st = s();
+    let shown = unsafe { &mut *addr_of_mut!(SHOWN) };
     if st.full {
-        fill(0, 0, W, HINT_Y, BLACK);
-        put(3, 0, b"Freq copy", WHITE, BLACK, F6);
-        fill(0, 10, W, 1, ACCENT);
-        hints(if st.phase == Phase::Found {
-            b"MENU save to VFO|0 again|EXIT"
-        } else {
-            b"0 again|EXIT leave"
-        });
+        draw_still(api, st);
+        shown.clear();
         st.dirty = true;
     }
+    st.full = false;
     if !st.dirty {
         return;
     }
-    st.full = false;
     st.dirty = false;
-
-    // Title right: the front end while hunting.
-    fill(100, 0, 60, 10, BLACK);
+    // Only the hunt has anything that moves: the front end in use and the
+    // count, each painted over the old one when it changes.
     if st.phase == Phase::Hunt {
-        put(130, 1, if st.path == 0 { b"VHF" } else { b"UHF" }, SUB, BLACK, F5);
+        shown.line(api, 0, 130, 145, 130, 1, if st.path == 0 { b"VHF" } else { b"UHF" }, SUB, BLACK, F5);
+        let mut b = Buf::new();
+        b.s(b"Readings that agree ").u(st.agree as u32).s(b" of 3");
+        shown.line(api, 1, 4, W, 4, 70, b.t(), SUB, BLACK, F5);
     }
+}
+
+/// The whole screen, once for each phase.
+#[inline(never)]
+fn draw_still(api: &Api, st: &S) {
+    fill(0, 0, W, HINT_Y, BLACK);
+    put(3, 0, b"Freq copy", WHITE, BLACK, F6);
+    fill(0, 10, W, 1, ACCENT);
+    hints(if st.phase == Phase::Found {
+        b"MENU save to VFO|0 again|EXIT"
+    } else {
+        b"0 again|EXIT leave"
+    });
 
     // The frequency, big.
-    fill(0, 20, W, 30, BLACK);
     if st.word != 0 {
         let mut f = [0u8; 16];
         let n = (api.fmt_freq)(st.word * 10, f.as_mut_ptr()) as usize;
@@ -389,18 +404,13 @@ fn draw(api: &Api) {
     }
 
     // What it's doing.
-    fill(0, 56, W, 50, BLACK);
     let (line, c): (&[u8], u16) = match st.phase {
         Phase::Hunt => (b"Key the other radio close by", WHITE),
         Phase::Tone => (b"Keep it keyed: reading the tone", AMBER),
         Phase::Found => (b"Found", GREEN),
     };
     put(4, 58, line, c, BLACK, F5);
-    if st.phase == Phase::Hunt {
-        let mut b = Buf::new();
-        b.s(b"Readings that agree ").u(st.agree as u32).s(b" of 3");
-        put(4, 70, b.t(), SUB, BLACK, F5);
-    } else {
+    if st.phase != Phase::Hunt {
         put(4, 72, b"Tone", SUB, BLACK, F6);
         let mut t = [0u8; 16];
         let txt: &[u8] = match st.tone {

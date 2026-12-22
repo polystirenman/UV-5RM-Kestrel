@@ -443,6 +443,10 @@ fn draw_predict_banner(api: &Api, job: u8) {
     text(api, x + 10, y + (h - 10) / 2, msg, WHITE, bg, F6);
 }
 
+/// What the notes over the list were last painted for; painting them on
+/// every draw made them flicker.
+static mut NOTED: u32 = 0;
+
 fn draw(api: &Api) -> AppResult {
     let st = state();
 
@@ -461,11 +465,20 @@ fn draw(api: &Api) -> AppResult {
         return AppResult::Continue;
     }
 
+    let now = 1
+        | (st.page as u32) << 1
+        | ((st.occupancy == 0) as u32) << 2
+        | (st.status as u32) << 8
+        | (st.pass_row as u32) << 16;
+    let fresh = unsafe { NOTED } != now;
+    unsafe { NOTED = now };
     match st.page {
         Page::Utc => draw_utc(api, st),
-        Page::Passes => draw_passes(api, st),
+        Page::Passes => draw_passes(api, st, fresh),
     }
-    draw_status(api, st);
+    if fresh {
+        draw_status(api, st);
+    }
     AppResult::Continue
 }
 
@@ -514,7 +527,7 @@ fn put_pattern(out: &mut [u8], input: &DigitInput, pattern: &[u8]) {
     }
 }
 
-fn draw_passes(api: &Api, st: &State) {
+fn draw_passes(api: &Api, st: &State, fresh: bool) {
     let mut title = [0u8; 16];
     match observer(api) {
         Some((lat, lon)) => {
@@ -563,7 +576,9 @@ fn draw_passes(api: &Api, st: &State) {
     }
     emit_list(api, &title, window_start, st.pass_row, total);
 
-    if st.occupancy == 0 {
+    if st.occupancy == 0 && !fresh {
+        // Still there.
+    } else if st.occupancy == 0 {
         (api.fill_rect)(8, 50, 144, 30, WHITE);
         text(api, 14, 56, b"No satellites.", BLACK, WHITE, F6);
         text(api, 14, 68, b"Upload with push_sat", BLACK, WHITE, F5);

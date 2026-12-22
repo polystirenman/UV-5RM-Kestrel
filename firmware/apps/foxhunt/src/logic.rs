@@ -4,6 +4,10 @@
 //! Receive-only. Never call `api.tone_on`: it maps to `Radio::rtone_on`, which
 //! keys the transmitter, so it can't be used for a local signal-strength tone.
 
+#[path = "../../shown.rs"]
+mod shown;
+use shown::Shown;
+
 use bf5rh_abi::{Api, AppEvent, AppResult};
 
 const KIND_SINGLE: u8 = 2;
@@ -512,10 +516,33 @@ fn text(api: &Api, x: i16, y: i16, s: &[u8], fg: u16, bg: u16, font: u8) {
     (api.draw_text)(x, y, s.as_ptr(), s.len() as u16, fg, bg, font);
 }
 
-fn line(api: &Api, y: i16, h: u16, s: &[u8], fg: u16, font: u8) {
-    (api.fill_rect)(0, y, 4, h, BLACK);
-    let end = (api.draw_text)(4, y, s.as_ptr(), s.len() as u16, fg, BLACK, font);
-    (api.fill_rect)(end as i16, y, SCREEN_W - end, h, BLACK);
+/// What is on screen: the text rows, the level bar and the key bar.
+static mut SHOWN: Shown<8> = Shown::new();
+const R_LEVEL: usize = 0;
+const R_TREND: usize = 1;
+const R_DIST: usize = 2;
+const R_PEAK: usize = 3;
+const R_NOTE: usize = 4;
+const R_BAR: usize = 5;
+const R_HINTS: usize = 6;
+const ROW_Y: [i16; 5] = [16, 52, 74, 87, 100];
+
+fn shown() -> &'static mut Shown<8> {
+    unsafe { &mut *core::ptr::addr_of_mut!(SHOWN) }
+}
+
+/// Text row `r`, painted over the old text if it changed.
+#[inline(never)]
+fn line(api: &Api, r: usize, s: &[u8], fg: u16, font: u8) {
+    shown().line(api, r, 0, SCREEN_W as i16, 4, ROW_Y[r], s, fg, BLACK, font);
+}
+
+/// True if part `r` doesn't show `v` yet (never 0); it is about to.
+fn changed(r: usize, v: u32) -> bool {
+    let was = &mut shown().0[r];
+    let new = *was != v;
+    *was = v;
+    new
 }
 
 /// The bottom bar: "KEY what|KEY what", each key on a light chip.
@@ -539,18 +566,25 @@ fn raw_to_x(raw: u16) -> u16 {
 
 fn draw_bar(api: &Api, st: &State) {
     let (y, h) = (38i16, 12u16);
-    (api.fill_rect)(0, y, SCREEN_W, 1, GRID);
-    (api.fill_rect)(0, y + h as i16 - 1, SCREEN_W, 1, GRID);
-    (api.fill_rect)(0, y, 1, h, GRID);
-    (api.fill_rect)(SCREEN_W as i16 - 1, y, 1, h, GRID);
     let inner = SCREEN_W - 2;
     let w = if st.has_reading { raw_to_x(st.level).min(inner) } else { 0 };
+    // The peak's column; past the end while there is none.
+    let p = if st.has_reading { raw_to_x(st.peak).min(inner - 1) } else { inner };
+    if !changed(R_BAR, 1 << 31 | (st.present as u32) << 16 | (w as u32) << 8 | p as u32) {
+        return;
+    }
     let color = if st.present { BAR } else { GRAY };
-    (api.fill_rect)(1, y + 1, w, h - 2, color);
-    (api.fill_rect)(1 + w as i16, y + 1, inner - w, h - 2, BLACK);
-    if st.has_reading {
-        let p = raw_to_x(st.peak).min(inner - 1);
-        (api.fill_rect)(1 + p as i16, y + 1, 1, h - 2, PEAK);
+    // Left to right in the final colours, so nothing is seen being wiped.
+    let mut x = 0;
+    while x < inner {
+        let (end, c) = if x == p {
+            (x + 1, PEAK)
+        } else {
+            let end = if x < w { w } else { inner };
+            (if x < p { end.min(p) } else { end }, if x < w { color } else { BLACK })
+        };
+        (api.fill_rect)(1 + x as i16, y + 1, end - x, h - 2, c);
+        x = end;
     }
 }
 
@@ -559,9 +593,9 @@ fn draw_level(api: &Api, st: &State) {
     if st.present {
         b.i(api, st.level as i32 - RSSI_DBM_BASE);
         b.s(b" dBm");
-        line(api, 16, 20, b.as_slice(), WHITE, F9);
+        line(api, R_LEVEL, b.as_slice(), WHITE, F9);
     } else {
-        line(api, 16, 20, b"No signal", GRAY, F9);
+        line(api, R_LEVEL, b"No signal", GRAY, F9);
     }
 }
 
@@ -592,7 +626,7 @@ fn draw_trend(api: &Api, st: &State) {
         b.s(b" dBm");
         color = GRAY;
     }
-    line(api, 52, 20, b.as_slice(), color, F9);
+    line(api, R_TREND, b.as_slice(), color, F9);
 }
 
 fn draw_distance(api: &Api, st: &State) {
@@ -608,11 +642,11 @@ fn draw_distance(api: &Api, st: &State) {
             b.tenths(api, high);
             b.s(b" km");
         }
-        line(api, 74, 12, b.as_slice(), YELLOW, F6);
+        line(api, R_DIST, b.as_slice(), YELLOW, F6);
     } else if st.has_reading {
-        line(api, 74, 12, b"MENU sets the distance", GRAY, F6);
+        line(api, R_DIST, b"MENU sets the distance", GRAY, F6);
     } else {
-        line(api, 74, 12, b"Waiting for a signal", GRAY, F6);
+        line(api, R_DIST, b"Waiting for a signal", GRAY, F6);
     }
 
     let mut p = Buf::new();
@@ -626,7 +660,7 @@ fn draw_distance(api: &Api, st: &State) {
         }
         p.s(b"Muted");
     }
-    line(api, 87, 12, p.as_slice(), GRAY, F6);
+    line(api, R_PEAK, p.as_slice(), GRAY, F6);
 }
 
 fn draw_input(api: &Api, st: &State) {
@@ -642,8 +676,8 @@ fn draw_input(api: &Api, st: &State) {
                 b'_'
             });
         }
-        line(api, 52, 20, b.as_slice(), YELLOW, F9);
-        line(api, 74, 12, b"Type the frequency, MHz", GRAY, F6);
+        line(api, R_TREND, b.as_slice(), YELLOW, F9);
+        line(api, R_DIST, b"Type the frequency, MHz", GRAY, F6);
     } else {
         // Typed digits fill from the right, with one decimal: 1 0 reads 1.0.
         let mut t: u32 = 0;
@@ -652,11 +686,14 @@ fn draw_input(api: &Api, st: &State) {
         }
         b.tenths(api, t as u64);
         b.s(b" km");
-        line(api, 52, 20, b.as_slice(), YELLOW, F9);
-        line(api, 74, 12, b"Type 1 0 for 1.0 km", GRAY, F6);
+        line(api, R_TREND, b.as_slice(), YELLOW, F9);
+        line(api, R_DIST, b"Type 1 0 for 1.0 km", GRAY, F6);
     }
-    (api.fill_rect)(0, 87, SCREEN_W, 12, BLACK);
-    hints(api, b"MENU ok|EXIT back");
+    line(api, R_PEAK, b"", GRAY, F6);
+    line(api, R_NOTE, b"", YELLOW, F5);
+    if changed(R_HINTS, 2) {
+        hints(api, b"MENU ok|EXIT back");
+    }
 }
 
 fn draw(api: &Api) -> AppResult {
@@ -672,6 +709,12 @@ fn draw(api: &Api) -> AppResult {
         f.freq(api, st.hz);
         let x = SCREEN_W as i16 - f.as_slice().len() as i16 * 5 - 2;
         text(api, x, 1, f.as_slice(), SUB, BLACK, F5);
+        // The level bar's frame.
+        (api.fill_rect)(0, 38, SCREEN_W, 1, GRID);
+        (api.fill_rect)(0, 49, SCREEN_W, 1, GRID);
+        (api.fill_rect)(0, 39, 1, 10, GRID);
+        (api.fill_rect)(SCREEN_W as i16 - 1, 39, 1, 10, GRID);
+        shown().clear();
         st.full = false;
     }
 
@@ -683,11 +726,13 @@ fn draw(api: &Api) -> AppResult {
         draw_trend(api, st);
         draw_distance(api, st);
         match st.notice {
-            1 => line(api, 100, 9, b"Needs a signal first", YELLOW, F5),
-            2 => line(api, 100, 9, b"Not a valid value", YELLOW, F5),
-            _ => (api.fill_rect)(0, 100, SCREEN_W, 9, BLACK),
+            1 => line(api, R_NOTE, b"Needs a signal first", YELLOW, F5),
+            2 => line(api, R_NOTE, b"Not a valid value", YELLOW, F5),
+            _ => line(api, R_NOTE, b"", YELLOW, F5),
         }
-        hints(api, b"1 audio|5 freq|0 reset|MENU cal");
+        if changed(R_HINTS, 1) {
+            hints(api, b"1 audio|5 freq|0 reset|MENU cal");
+        }
     }
     st.dirty = false;
     AppResult::Continue

@@ -378,26 +378,26 @@ summary { cursor: pointer; font-weight: 600; }
 "use strict";
 // Release this page installs from GitHub. Update with each release (tag + release/SHA256SUMS).
 const RELEASE = {
-  tag: "v1.1.4",
+  tag: "v1.1.5",
   repo: "polystirenman/UV-5RM-Kestrel",
   sums: {
     "firmware.BF": "c0ea3d1bf46c45152eff109b682e602a8561a4531385943d2a582bcb5d0e4cb8",
     "apps/0-settings.app": "c0ed4f6d43abc06dc433b0db349b806ccb23f4ace8f28198f530bf254cb081d6",
     "apps/1-channels.app": "f1509de21be246d2e89758aaafaa6926c7053e8af5e5c2e4bb0b42c410a84b98",
     "apps/2-locator.app": "7c03092f98e6b79d9dd19e1b6c97f00200df34e2041cdb93463ca1c6fafabae6",
-    "apps/3-spectrum.app": "7dc8e7791aa011847f9362c5553de4ae5774343f4cd2249fb60133e8e6ff1a9a",
-    "apps/4-band-sweep.app": "5c650e9f8cbef7218f4ee0272e065e122019755d80af0117b98fb0b5d099f72a",
-    "apps/5-range-check.app": "a01211bdcbddb2198ae792e1a789a49b0c3197e09148877b48cbb8294af0364a",
-    "apps/6-satellite.app": "4dd2bb395ccee80d9ca820cac325baf7f93d4a0ce4b766db96bcda4064f4e283",
-    "apps/7-scanner.app": "a235f78644324d9d5e314595eb6ff92b99d7f9dd9e270687bcca63b1518a826a",
+    "apps/3-spectrum.app": "c262861c307afef05484fe56128322319f775bd6c06eb7e900538410ba1ac844",
+    "apps/4-band-sweep.app": "bd9d6abfe2d8b4ca982c506befe4a1efa89f679300e6bc48886846d9b0e8dd24",
+    "apps/5-range-check.app": "20153bd5c844cbb3f7123d4ad5aa114367911911a9c8a86376755ea82f936892",
+    "apps/6-satellite.app": "2dd9fa956873fd7c048b3f1b9324055d5596f9ec482ce8a727f24cfd97ff9db5",
+    "apps/7-scanner.app": "1d68eea9855a42042fa25a2ae71c719f7a9dd419ae1862a9d773142804e3a85d",
     "apps/8-fm-radio.app": "2482d6209bbe70111979f3386ea56107d8773297e655bb49727b5125d19a903e",
-    "apps/9-freq-copy.app": "7e29c83a4ed51441729a7cb5978da9a5797b5ecf153dd5a9ff20147b66fb637c",
-    "apps/10-fox-hunt.app": "bc468d24244c0cfce46a0423ecebf1ae18229ac09bcb7c0755a0f7e4a5904bb5",
-    "apps/11-repeater-finder.app": "319385bc0673a87b806b4287e188201d69634d7fd6c364324f4456c6eef163d2",
-    "apps/12-band-scan.app": "12e5d4630a48572f7bce23bc75f2e7bd2d92b951ca6e266a43dd41c382fd389b",
-    "apps/13-activity-log.app": "e603b950624e84623c1ebad5c6988990adf53a15c340d86c4908354e17de494a",
+    "apps/9-freq-copy.app": "848075f4ab6716a6bfa16fd3bc6825d04e39371971c4862272da00acab7d1525",
+    "apps/10-fox-hunt.app": "879fd65a5144dbdb203165bd93888b131db449945325a7780b623175945557a3",
+    "apps/11-repeater-finder.app": "244bb5b23b85ad80769b2e980e19e7f48f6128fe4e6e3079bed77c9a6c3935d6",
+    "apps/12-band-scan.app": "0dfc876bc3e4dff3e1dcedee613bbe2fbaceb7ac3aabf09c864bccadfe29a32f",
+    "apps/13-activity-log.app": "03b83cbdaa8e673ffee5ad3e638c35499ff11e2cf438b2d890cd9e8f7aa5f3b8",
     "apps/14-messages.app": "313400719fb6b26d0205ef2927ddd5079c452f8b42aa50e458598dc88b2dcb11",
-    "apps/15-signal-chart.app": "1df1500d3abd8c98e6a7cead890e44cc6326a2e03bf73aae856b9d7806b4686b",
+    "apps/15-signal-chart.app": "5cce1f4a8436fa432ddc474d1a9d05ebb10ce7e98d0f85cf32536d1d88ab4758",
   },
 };
 const SIM = new URLSearchParams(location.search).has("sim");

@@ -75,6 +75,13 @@ struct S {
     note: &'static [u8],
     note_t: u32,
     border: u16,
+    shown: Shown<8>,
+    /// The meter as painted: level, squelch mark, over the squelch.
+    meter: (i16, i16, bool),
+    /// The hint bar as painted: the note (no two are equally long), and
+    /// scanning or not in bit 0.
+    hint: usize,
+    flen: usize,
     full: bool,
     dirty: bool,
 }
@@ -106,6 +113,10 @@ static mut ST: S = S {
     note: b"",
     note_t: 0,
     border: 0,
+    shown: Shown([0; 8]),
+    meter: (0, 0, false),
+    hint: 0,
+    flen: 0,
     full: true,
     dirty: true,
 };
@@ -464,80 +475,113 @@ fn chip(api: &Api, xr: i16, y: i16, t: &[u8]) -> i16 {
 /// Chip edges, the main screen's.
 const CHIP: u16 = 0x4A4A;
 
+// The lines `Shown` keeps; the rows are 4..8.
+const L_SKIPS: usize = 0;
+const L_STATE: usize = 1;
+const L_FREQ: usize = 2;
+const L_LEVEL: usize = 3;
+const L_ROWS: usize = 4;
+
 fn draw(api: &Api) -> AppResult {
     let st = s();
     if !st.dirty && !st.full {
         return AppResult::Continue;
     }
-    let full = st.full;
-    if full {
-        fill(api, 0, 0, W, 128, BLACK);
-        title(api, b"Scanner");
-        st.full = false;
-    }
     st.dirty = false;
     st.adv = 0;
+    let mut f = Buf::new();
+    f.freq(api, st.hz);
+    // Another number of digits moves everything on the frequency's line.
+    let full = st.full || f.n != st.flen;
+    if full {
+        st.full = false;
+        st.flen = f.n;
+        draw_still(api, st, &f);
+    }
     // Status bar, right: skips, then what's going on.
-    fill(api, 60, 0, 100, 10, BLACK);
+    let mut l = Buf::new();
     if st.r.nlock > 0 {
-        let mut l = Buf::new();
         l.s(b"S");
         l.u(api, st.r.nlock as u32);
-        put(api, 64, 1, l.t(), AMBER, BLACK, F5);
     }
-    let (state, sc): (&[u8], u16) = match st.st {
-        ST_SCAN => (if st.up { b"scan up" } else { b"scan down" }, SUB),
-        ST_HIT => (b"RX", GREEN),
-        _ => (b"paused", AMBER),
+    st.shown.line(api, L_SKIPS, 60, 100, 64, 1, l.t(), AMBER, BLACK, F5);
+    let (state, sc, border): (&[u8], u16, u16) = match st.st {
+        ST_SCAN => (if st.up { b"scan up" } else { b"scan down" }, SUB, ACCENT),
+        ST_HIT => (b"RX", GREEN, GREEN),
+        _ => (b"paused", AMBER, AMBER),
     };
-    put_r(api, 158, 1, state, sc, BLACK, F5);
-    draw_main(api, st, full);
-    AppResult::Continue
-}
-
-fn draw_main(api: &Api, st: &mut S, full: bool) {
-    let th = st.r.th();
-    // The card: band and modulation, the frequency, signal and tone.
-    let border = match st.st {
-        ST_HIT => GREEN,
-        ST_HOLD => AMBER,
-        _ => ACCENT,
-    };
-    if full || border != st.border {
-        if full {
-            fill(api, 3, CARD_Y + 1, W - 6, CARD_H - 2, SURF);
-            fill(api, 1, CARD_Y + 2, W - 2, CARD_H - 4, SURF);
-        }
+    st.shown.line(api, L_STATE, 100, W, 158 - state.len() as i16 * 5, 1, state, sc, BLACK, F5);
+    let fresh = full || border != st.border;
+    if fresh {
         card_frame(api, 1, CARD_Y, W - 2, CARD_H, border);
         st.border = border;
     }
+    draw_live(api, st, &f, full, fresh);
+    AppResult::Continue
+}
+
+fn freq_x(f: &Buf) -> i16 {
+    (W - f.n as i16 * 9 - 20) / 2
+}
+
+/// Everything that stays as it is until the band changes.
+#[inline(never)]
+fn draw_still(api: &Api, st: &mut S, f: &Buf) {
+    fill(api, 0, 0, W, 128, BLACK);
+    title(api, b"Scanner");
+    // The card: band, modulation and bandwidth, frequency, meter.
+    fill(api, 3, CARD_Y + 1, W - 6, CARD_H - 2, SURF);
+    fill(api, 1, CARD_Y + 2, W - 2, CARD_H - 4, SURF);
     let y = CARD_Y + 4;
     let mut t = Buf::new();
     band_name(&mut t, st.r.band);
-    fill(api, 4, y, 96, 8, SURF);
     put(api, 6, y, t.t(), SUB, SURF, F5);
     // Modulation and bandwidth as outlined chips, as on the main screen.
-    fill(api, 100, y - 1, 56, 11, SURF);
     let x = chip(api, 155, y - 1, if st.r.wide != 0 { b"WIDE" } else { b"NAR" });
     chip(api, x - 2, y - 1, MODS[st.r.mode as usize]);
+    put(api, freq_x(f) + f.n as i16 * 9 + 3, CARD_Y + 24, b"MHz", SUB, SURF, F5);
+    let mut ry = ROWS_Y;
+    for l in b"Resume  Squelch Last hitStep    ".chunks_exact(8) {
+        put(api, 4, ry, l, SUB, BLACK, F5);
+        ry += 9;
+    }
+    st.shown.clear();
+}
 
-    fill(api, 4, CARD_Y + 15, W - 8, 18, SURF);
-    t.n = 0;
-    t.freq(api, st.hz);
-    let fx = (W - t.n as i16 * 9 - 20) / 2;
-    let x = put(api, fx, CARD_Y + 15, t.t(), if st.st == ST_HIT { GREEN } else { WHITE }, SURF, FQ);
-    put(api, x + 3, CARD_Y + 24, b"MHz", SUB, SURF, F5);
+fn draw_live(api: &Api, st: &mut S, f: &Buf, full: bool, mut fresh: bool) {
+    let th = st.r.th();
+    let x = freq_x(f);
+    let c = if st.st == ST_HIT { GREEN } else { WHITE };
+    st.shown.line(api, L_FREQ, x, x, x, CARD_Y + 15, f.t(), c, SURF, FQ);
 
     // Meter with the squelch mark, then dBm or the tone.
     let my = CARD_Y + CARD_H - 11;
     let lvl = |dbm: i32| ((dbm + 130).clamp(0, 80) * 90 / 80) as i16;
-    let bar = lvl(st.rssi);
-    let tx = lvl(th);
-    fill(api, 8, my, bar, 5, if st.rssi >= th { GREEN } else { MAPC });
-    fill(api, 8 + bar, my, 90 - bar, 5, DARK);
-    fill(api, 8 + tx, my - 2, 1, 9, AMBER);
-    fill(api, 102, my - 2, 54, 9, SURF);
-    t.n = 0;
+    let m = (lvl(st.rssi), lvl(th), st.rssi >= th);
+    if full || m != st.meter {
+        if m.1 != st.meter.1 {
+            fresh = true;
+            // The old mark, above and below the bar.
+            fill(api, 8 + st.meter.1, my - 2, 1, 2, SURF);
+            fill(api, 8 + st.meter.1, my + 5, 1, 2, SURF);
+        }
+        st.meter = m;
+        let (bar, tx, on) = m;
+        for i in 0..90 {
+            let c = if i == tx {
+                AMBER
+            } else if i >= bar {
+                DARK
+            } else if on {
+                GREEN
+            } else {
+                MAPC
+            };
+            fill(api, 8 + i, my, 1, 5, c);
+        }
+        fill(api, 8 + tx, my - 2, 1, 9, AMBER);
+    }
+    let mut t = Buf::new();
     let mut tb = [0u8; 12];
     let n = if st.st != ST_SCAN && st.tone >= 0 {
         (api.subaudio_format)(st.tone, tb.as_mut_ptr(), 12) as usize
@@ -550,12 +594,13 @@ fn draw_main(api: &Api, st: &mut S, full: bool) {
         t.i(api, st.rssi);
         t.s(b"dBm");
     }
-    put_r(api, 154, my - 1, t.t(), if n > 0 { CYAN } else { WHITE }, SURF, F5);
+    let c = if n > 0 { CYAN } else { WHITE };
+    st.shown.line(api, L_LEVEL, 102, 156, 154 - t.w(5), my - 1, t.t(), c, SURF, F5);
 
-    // Rows: label left, value right.
+    // Rows: the values, right.
     for i in 0..4 {
         t.n = 0;
-        let l: &[u8] = match i {
+        match i {
             0 => {
                 t.s(RES_TXT[st.r.res as usize]);
                 if st.r.res < 2 {
@@ -563,14 +608,12 @@ fn draw_main(api: &Api, st: &mut S, full: bool) {
                     t.u(api, HANG_S[st.r.hang as usize] as u32);
                     t.ch(b's');
                 }
-                b"Resume"
             }
             1 => {
                 t.u(api, st.r.sql as u32 + 1);
                 t.s(b"  ");
                 t.i(api, th);
                 t.s(b"dBm");
-                b"Squelch"
             }
             2 => {
                 if st.last != 0 {
@@ -578,7 +621,6 @@ fn draw_main(api: &Api, st: &mut S, full: bool) {
                 } else {
                     t.s(b"none yet");
                 }
-                b"Last hit"
             }
             _ => {
                 t.s(STEP_TXT[st.r.step as usize]);
@@ -590,29 +632,39 @@ fn draw_main(api: &Api, st: &mut S, full: bool) {
                     t.u(api, st.rate);
                     t.s(b"/s");
                 }
-                b"Step"
             }
-        };
-        let ry = ROWS_Y + i as i16 * 9;
-        fill(api, 0, ry, W, 9, BLACK);
-        put(api, 4, ry, l, SUB, BLACK, F5);
-        put_r(api, 156, ry, t.t(), WHITE, BLACK, F5);
+        }
+        st.shown.line(api, L_ROWS + i, 45, W, 156 - t.w(5), ROWS_Y + i as i16 * 9, t.t(), WHITE, BLACK, F5);
     }
 
-    // Activity across the band this pass, the scan position marked.
-    for c in 0..MAP_W {
-        let v = st.map[c] as i32 - RSSI_BASE;
-        let hgt = if st.map[c] == 0 { 0 } else { ((v + 130).clamp(0, 60) * MAP_H as i32 / 60) as i16 };
-        let x = MAP_X + c as i16;
-        fill(api, x, MAP_Y, 1, MAP_H - hgt, if c == st.map_col as usize { SUB } else { BLACK });
-        if hgt > 0 {
+    // Activity across the band this pass, the scan position marked. It
+    // stands still while listening.
+    if fresh || st.st == ST_SCAN {
+        for c in 0..MAP_W {
+            let v = st.map[c] as i32 - RSSI_BASE;
+            let hgt = if st.map[c] == 0 { 0 } else { ((v + 130).clamp(0, 60) * MAP_H as i32 / 60) as i16 };
+            let x = MAP_X + c as i16;
+            fill(api, x, MAP_Y, 1, MAP_H - hgt, if c == st.map_col as usize { SUB } else { BLACK });
             fill(api, x, MAP_Y + MAP_H - hgt, 1, hgt, if v >= th { AMBER } else { MAPC });
         }
     }
-    let run: &[u8] = if st.st == ST_SCAN { b"stop" } else { b"scan" };
-    hints(
-        api,
-        st.note,
-        &[(b"MENU", run), (b"1/4", b"band"), (b"2/8", b"sql"), (b"0", b"setup"), (b"7", b"hits"), (b"*", b"skip"), (b"#", b"tune")],
-    );
+
+    let scan = st.st == ST_SCAN;
+    let hint = st.note.len() << 1 | scan as usize;
+    let was = if full { usize::MAX } else { st.hint };
+    if hint == was {
+        return;
+    }
+    st.hint = hint;
+    let run: &[u8] = if scan { b"stop" } else { b"scan" };
+    if hint ^ was > 1 {
+        hints(
+            api,
+            st.note,
+            &[(b"MENU", run), (b"1/4", b"band"), (b"2/8", b"sql"), (b"0", b"setup"), (b"7", b"hits"), (b"*", b"skip"), (b"#", b"tune")],
+        );
+    } else if hint < 2 {
+        // Just the word after MENU, where hints() put it.
+        put(api, 27, HINT_Y + 1, run, SUB, BAR, F5);
+    }
 }

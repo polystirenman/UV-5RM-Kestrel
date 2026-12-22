@@ -11,6 +11,10 @@
 //! column (clears the chart), MENU pause, 1 audio on / off, 0 clear,
 //! EXIT quit. The time per column and audio are kept (NOR 0x19D000).
 
+#[path = "../../shown.rs"]
+mod shown;
+use shown::Shown;
+
 use bf5rh_abi::{Api, AppEvent, AppResult};
 
 static mut API_PTR: *const Api = core::ptr::null();
@@ -377,8 +381,7 @@ fn key(api: &Api, id: u8, kind: u8) -> AppResult {
         5 => {
             st.typing = true;
             st.input_len = 0;
-            st.chart = true;
-            st.hint = true;
+            st.full = true;
         }
         0 => {
             clear(st);
@@ -517,14 +520,19 @@ fn y_of(v: u8) -> i16 {
     BOT - ((d - LO) * (BOT - TOP) as i32 / (HI - LO)) as i16
 }
 
+static mut SHOWN: Shown<4> = Shown::new();
+
+fn shown() -> &'static mut Shown<4> {
+    unsafe { &mut *core::ptr::addr_of_mut!(SHOWN) }
+}
+
 #[inline(never)]
 fn draw(api: &Api) -> AppResult {
     let st = s();
     if st.full {
         st.full = false;
-        fill(0, 0, W, 128, BLACK);
-        put(3, 0, b"Signal chart", WHITE, BLACK, F6);
-        fill(0, 10, W, 1, ACCENT);
+        draw_still(api, st);
+        shown().clear();
         st.chart = true;
         st.stats = true;
         st.hint = true;
@@ -538,88 +546,104 @@ fn draw(api: &Api) -> AppResult {
         if st.typing {
             draw_input(st);
         } else {
-            draw_chart(st);
+            draw_chart(api, st);
         }
-        draw_freq(api, st);
     }
     if st.stats && !st.typing {
         st.stats = false;
-        draw_stats(st);
+        draw_stats(api, st);
     }
     AppResult::Continue
 }
 
-fn draw_freq(api: &Api, st: &S) {
+/// What doesn't change while the chart runs.
+#[inline(never)]
+fn draw_still(api: &Api, st: &S) {
+    fill(0, 0, W, HINT_Y, BLACK);
+    put(3, 0, b"Signal chart", WHITE, BLACK, F6);
+    fill(0, 10, W, 1, ACCENT);
     let mut f = [0u8; 12];
     let n = (api.fmt_freq)(st.hz, f.as_mut_ptr()) as usize;
-    fill(80, 0, 80, 10, BLACK);
     put_r(157, 1, &f[..n.min(12)], SUB, BLACK, F5);
-}
-
-#[inline(never)]
-fn draw_chart(st: &S) {
+    if st.typing {
+        put(4, 26, b"Frequency, MHz", SUB, BLACK, F6);
+        put(4, 70, b"MENU takes it as typed:", DIM, BLACK, F5);
+        put(4, 80, b"4 4 6 MENU is 446.00000", DIM, BLACK, F5);
+        return;
+    }
     // The scale: a line every 20 dB, labelled on the left.
-    fill(0, TOP - 2, X0, BOT - TOP + 10, BLACK);
     let mut d = -120;
     while d <= -60 {
-        let y = y_of((d + 160) as u8);
         let mut b = Buf::new();
         b.u((-d) as u32);
-        put_r(X0 - 3, y - 3, b.t(), DIM, BLACK, F5);
+        put_r(X0 - 3, y_of((d + 160) as u8) - 3, b.t(), DIM, BLACK, F5);
         d += 20;
     }
-    // Oldest on the left, the newest at the right edge.
+}
+
+/// Oldest on the left, the newest at the right edge. Each column goes to the
+/// screen in its final colours, so nothing is seen being wiped.
+#[inline(never)]
+fn draw_chart(api: &Api, st: &S) {
+    const H: usize = (BOT - TOP + 1) as usize;
+    let mut px = [0u16; H];
     for i in 0..COLS {
-        let x = X0 + i as i16;
         let age = COLS - 1 - i;
-        fill(x, TOP, 1, BOT - TOP + 1, BLACK);
-        let mut d = -120;
-        while d <= -60 {
-            if i % 3 == 0 {
-                fill(x, y_of((d + 160) as u8), 1, 1, GRID);
+        let c = if age < st.n { st.cols[(st.head + COLS - age) % COLS] } else { COL0 };
+        let (top, avg) = if c.max == 0 { (BOT + 1, BOT + 1) } else { (y_of(c.max), y_of(c.avg)) };
+        for (k, p) in px.iter_mut().enumerate() {
+            let y = TOP + k as i16;
+            *p = if y == avg {
+                CYAN
+            } else if y >= top {
+                if c.open { ACCENT } else { QUIET }
+            } else {
+                BLACK
+            };
+        }
+        if i % 3 == 0 {
+            let mut d = -120;
+            while d <= -60 {
+                let y = y_of((d + 160) as u8);
+                if y < top {
+                    px[(y - TOP) as usize] = GRID;
+                }
+                d += 20;
             }
-            d += 20;
         }
-        if age >= st.n {
-            continue;
-        }
-        let c = st.cols[(st.head + COLS - age) % COLS];
-        if c.max == 0 {
-            continue;
-        }
-        let top = y_of(c.max);
-        fill(x, top, 1, BOT - top + 1, if c.open { ACCENT } else { QUIET });
-        fill(x, y_of(c.avg), 1, 1, CYAN);
+        (api.blit)(X0 + i as i16, TOP, 1, H as u16, px.as_ptr());
     }
 }
 
+/// Under the chart: each value painted over the old one when it changes.
 #[inline(never)]
-fn draw_stats(st: &S) {
-    fill(0, BOT + 2, W, HINT_Y - BOT - 2, BLACK);
+fn draw_stats(api: &Api, st: &S) {
+    let sh = shown();
     let mut b = Buf::new();
     b.s(b"Now ").dbm(st.now).s(b" dBm");
-    put(3, BOT + 4, b.t(), WHITE, BLACK, F6);
-    if st.paused {
-        put_r(W - 3, BOT + 4, b"Paused", AMBER, BLACK, F6);
+    sh.line(api, 0, 3, 100, 3, BOT + 4, b.t(), WHITE, BLACK, F6);
+    let mut b = Buf::new();
+    let col = if st.paused {
+        b.s(b"Paused");
+        AMBER
     } else {
-        let mut b = Buf::new();
         let pct = if st.all_cnt == 0 { 0 } else { st.open_cnt * 100 / st.all_cnt };
         b.s(b"Open ").u(pct).s(b"%");
-        put_r(W - 3, BOT + 4, b.t(), if pct > 0 { ACCENT } else { SUB }, BLACK, F6);
-    }
+        if pct > 0 { ACCENT } else { SUB }
+    };
+    sh.line(api, 1, 100, W - 3, W - 3 - b.n as i16 * 6, BOT + 4, b.t(), col, BLACK, F6);
     let mut b = Buf::new();
     let avg = if st.all_cnt == 0 { 0 } else { (st.all_sum / st.all_cnt) as u8 };
-    b.s(b"Max ").dbm(st.all_max).s(b"  Avg ").dbm(avg);
-    put(3, BOT + 15, b.t(), SUB, BLACK, F5);
+    b.s(b"Max ").dbm(st.all_max).s(b" Avg ").dbm(avg);
+    sh.line(api, 2, 3, 90, 3, BOT + 15, b.t(), SUB, BLACK, F5);
     let mut b = Buf::new();
     b.s(IV_TEXT[st.iv as usize]).s(b"/").s(SPAN_TEXT[st.iv as usize]);
-    put_r(W - 3, BOT + 15, b.t(), DIM, BLACK, F5);
+    sh.line(api, 3, 90, W - 3, W - 3 - b.n as i16 * 5, BOT + 15, b.t(), DIM, BLACK, F5);
 }
 
+/// The digits typed so far: always nine characters, painted over the old.
 #[inline(never)]
 fn draw_input(st: &S) {
-    fill(0, TOP - 2, W, HINT_Y - TOP + 2, BLACK);
-    put(4, 26, b"Frequency, MHz", SUB, BLACK, F6);
     let mut b = Buf::new();
     for i in 0..FREQ_DIGITS {
         if i == 3 {
@@ -628,8 +652,6 @@ fn draw_input(st: &S) {
         b.s(&[if i < st.input_len { b'0' + st.input[i] } else { b'_' }]);
     }
     put(4, 44, b.t(), AMBER, BLACK, F9);
-    put(4, 70, b"MENU takes it as typed:", DIM, BLACK, F5);
-    put(4, 80, b"4 4 6 MENU is 446.00000", DIM, BLACK, F5);
 }
 
 // --- runtime -----------------------------------------------------------------------

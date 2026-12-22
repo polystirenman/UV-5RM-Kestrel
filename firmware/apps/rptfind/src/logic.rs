@@ -2,6 +2,10 @@
 //! traffic on the usual input frequencies and read the tone it carries.
 //! Receive-only: `set_tx_enabled` is never called, so PTT can't key from here.
 
+#[path = "../../shown.rs"]
+mod shown;
+use shown::Shown;
+
 use bf5rh_abi::{Api, AppEvent, AppResult};
 
 const KIND_SINGLE: u8 = 2;
@@ -617,9 +621,23 @@ fn text(api: &Api, x: i16, y: i16, s: &[u8], fg: u16, bg: u16, font: u8) {
     (api.draw_text)(x, y, s.as_ptr(), s.len() as u16, fg, bg, font);
 }
 
-fn line(api: &Api, y: i16, h: u16, s: &[u8], fg: u16, bg: u16, font: u8) {
-    (api.fill_rect)(0, y, SCREEN_W as u16, h, bg);
-    text(api, 4, y + 1, s, fg, bg, font);
+/// What is on screen: the status, two rows for each candidate, the bar.
+const N_SHOWN: usize = 2 + 2 * MAX_CANDS;
+static mut SHOWN: Shown<N_SHOWN> = Shown::new();
+
+fn shown() -> &'static mut Shown<N_SHOWN> {
+    unsafe { &mut *core::ptr::addr_of_mut!(SHOWN) }
+}
+
+/// Row `id`, 12 px high, painted over the old one if it changed.
+#[inline(never)]
+fn line(api: &Api, id: usize, y: i16, s: &[u8], fg: u16, bg: u16) {
+    let was = shown().0[id];
+    shown().line(api, id, 0, SCREEN_W as i16, 4, y + 1, s, fg, bg, F6);
+    if shown().0[id] != was {
+        (api.fill_rect)(0, y, SCREEN_W as u16, 1, bg);
+        (api.fill_rect)(0, y + 11, SCREEN_W as u16, 1, bg);
+    }
 }
 
 /// "KEY what|KEY what" on the hint bar, each key on a light chip.
@@ -649,7 +667,7 @@ fn draw_cand(api: &Api, st: &State, i: usize, y: i16) {
     a.ch(if c.offset_khz < 0 { b'-' } else { b'+' });
     a.u(api, c.offset_khz.unsigned_abs());
     a.ch(b'k');
-    line(api, y, 12, a.as_slice(), WHITE, bg, F6);
+    line(api, 1 + 2 * i, y, a.as_slice(), WHITE, bg);
 
     let mut b = Buf::new();
     b.s(b"Seen ");
@@ -678,7 +696,7 @@ fn draw_cand(api: &Api, st: &State, i: usize, y: i16) {
         b.s(b" busy");
     }
     let fg = if c.idle > 0 { YELLOW } else { WHITE };
-    line(api, y + 12, 12, b.as_slice(), fg, bg, F6);
+    line(api, 2 + 2 * i, y + 12, b.as_slice(), fg, bg);
 }
 
 fn draw(api: &Api) -> AppResult {
@@ -694,6 +712,7 @@ fn draw(api: &Api) -> AppResult {
         out.freq(api, st.out_hz);
         text(api, 4, 15, b"Out", GRAY, BLACK, F5);
         text(api, 24, 15, out.as_slice(), WHITE, BLACK, F9);
+        shown().clear();
         st.full = false;
     }
 
@@ -716,17 +735,30 @@ fn draw(api: &Api) -> AppResult {
             }
         }
     }
-    line(api, 36, 12, status.as_slice(), YELLOW, BLACK, F6);
+    line(api, 0, 36, status.as_slice(), YELLOW, BLACK);
 
     for i in 0..MAX_CANDS {
         let y = 50 + i as i16 * 26;
         if i < st.n_cands {
             draw_cand(api, st, i, y);
         } else {
-            (api.fill_rect)(0, y, SCREEN_W as u16, 24, BLACK);
+            line(api, 1 + 2 * i, y, b"", WHITE, BLACK);
+            line(api, 2 + 2 * i, y + 12, b"", WHITE, BLACK);
         }
     }
 
+    // The bar at the bottom, only when it is to say something else.
+    let keys: &[u8] = match st.phase {
+        Phase::Save => b"MENU ok|EXIT back",
+        Phase::NoPlan => b"EXIT then tune a repeater",
+        _ => b"MENU save|EXIT leave",
+    };
+    let now = 1 | (keys.len() as u32) << 1 | (st.notice as u32) << 8 | (st.notice_num as u32) << 16;
+    st.dirty = false;
+    if shown().0[N_SHOWN - 1] == now {
+        return AppResult::Continue;
+    }
+    shown().0[N_SHOWN - 1] = now;
     let mut note = Buf::new();
     match st.notice {
         1 => {
@@ -745,13 +777,8 @@ fn draw(api: &Api) -> AppResult {
     if !note.as_slice().is_empty() {
         text(api, 4, 114, note.as_slice(), YELLOW, HINT_BG, F5);
     } else {
-        hints(api, match st.phase {
-            Phase::Save => b"MENU ok|EXIT back",
-            Phase::NoPlan => b"EXIT then tune a repeater",
-            _ => b"MENU save|EXIT leave",
-        });
+        hints(api, keys);
     }
-    st.dirty = false;
     AppResult::Continue
 }
 

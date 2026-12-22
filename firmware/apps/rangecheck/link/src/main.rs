@@ -837,8 +837,9 @@ fn hints(line: &[u8]) {
 /// A row: label left (SUB), value right (WHITE), on black.
 #[inline(never)]
 fn row(y: i16, label: &[u8], v: &[u8]) {
-    fill(0, y, W, 11, BLACK);
-    put(4, y + 1, label, SUB, BLACK, F6);
+    // Painted over the old row; only the gap between is filled.
+    let x = put(4, y + 1, label, SUB, BLACK, F6);
+    fill(x, y, 156 - v.len() as i16 * 6 - x, 11, BLACK);
     put_r(156, y + 1, v, WHITE, BLACK, F6);
 }
 
@@ -894,8 +895,9 @@ fn draw(api: &Api) -> AppResult {
 /// Title bar, right: the TX power and one dot per page.
 #[inline(never)]
 fn draw_top(st: &S) {
-    fill(84, 0, 76, 10, BLACK);
-    put_r(138, 1, POWER_TEXT[st.b.pwr as usize], SUB, BLACK, F5);
+    let t = POWER_TEXT[st.b.pwr as usize];
+    fill(84, 1, 54 - t.len() as i16 * 5, 8, BLACK);
+    put_r(138, 1, t, SUB, BLACK, F5);
     for p in 0..4 {
         fill(142 + p * 4, 4, 3, 3, if p as u8 == st.page { WHITE } else { DIM });
     }
@@ -980,13 +982,13 @@ fn draw_main(st: &S, full: bool) {
 
 #[inline(never)]
 fn dir_row(y: i16, label: &[u8], d: i16, c: u16) {
-    fill(0, y, W, 11, BLACK);
     put(4, y + 1, label, SUB, BLACK, F6);
     let bar = if d == RSSI_NONE { 0 } else { ((d as i32 + 130).clamp(0, 90) * 64 / 90) as i16 };
     fill(34, y + 3, bar, 5, c);
     fill(34 + bar, y + 3, 64 - bar, 5, DARK);
     let mut t = Buf::new();
     t.dbm_s(d);
+    fill(98, y, 58 - t.n as i16 * 6, 11, BLACK);
     put_r(156, y + 1, t.t(), if d == RSSI_NONE { DIM } else { WHITE }, BLACK, F6);
 }
 

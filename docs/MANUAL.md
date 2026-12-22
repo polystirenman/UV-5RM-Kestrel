@@ -1,6 +1,6 @@
 # Kestrel user manual
 
-For Kestrel v1.1.4 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+For Kestrel v1.1.5 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
 the main screen, the keys, scanning, every setting and all sixteen apps. To install the
 firmware, use the [web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/) in your browser, or the Python tools
 in [INSTALL.md](INSTALL.md).
@@ -816,7 +816,7 @@ DOWN** pick, **MENU** tracks it, **EXIT** leaves. Messages: `Set position: Setti
 `No pass in 24h`, `Orbit decayed`.
 
 **Tracking:** the satellite, receive frequency with its Doppler correction (`DOP +7860`),
-azimuth and elevation with a sky plot, a countdown to the pass (`T-2:24:16`) or the time since it
+azimuth and elevation, a countdown to the pass (`T-2:24:16`) or the time since it
 began (`T+0:18`), the uplink frequency (or `RX only`) and a signal meter.
 
 | Key | Does |

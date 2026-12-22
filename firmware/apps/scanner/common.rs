@@ -430,6 +430,39 @@ pub fn fill(api: &Api, x: i16, y: i16, w: i16, h: i16, c: u16) {
     (api.fill_rect)(x, y, w as u16, h as u16, c);
 }
 
+/// What the lines on screen show now, so that only changes are painted.
+/// Wiping an area and drawing it again is seen as flicker: `line` paints
+/// text with its background straight over the old, and nothing at all if it
+/// is the same.
+pub struct Shown<const N: usize>(pub [u32; N]);
+
+impl<const N: usize> Shown<N> {
+    #[inline(never)]
+    /// Text number `id` in the strip `x0`..`x1`, starting at `x`.
+    pub fn line(&mut self, api: &Api, id: usize, x0: i16, x1: i16, x: i16, y: i16, t: &[u8], fg: u16, bg: u16, f: u8) {
+        let mut h = (fg as u32) << 16 | x as u32;
+        for &c in t {
+            h = (h ^ c as u32).wrapping_mul(0x0100_0193);
+        }
+        // 0 is "nothing shown yet".
+        h |= 1;
+        if self.0[id] == h {
+            return;
+        }
+        self.0[id] = h;
+        let hgt = if f == FQ { 15 } else { 8 };
+        fill(api, x0, y, (x - x0).max(0), hgt, bg);
+        let end = put(api, x, y, t, fg, bg, f);
+        fill(api, end, y, (x1 - end).max(0), hgt, bg);
+    }
+
+    pub fn clear(&mut self) {
+        for h in self.0.iter_mut() {
+            unsafe { core::ptr::write_volatile(h, 0) };
+        }
+    }
+}
+
 /// Title strip with the blue rule.
 pub fn title(api: &Api, t: &[u8]) {
     fill(api, 0, 0, W, 10, BLACK);

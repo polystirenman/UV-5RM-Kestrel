@@ -562,21 +562,27 @@ fn el_color(el_deg: i32) -> u16 {
 }
 
 fn draw_gauge(api: &Api, st: &State) {
-    (api.fill_rect)(GAUGE_X, GAUGE_Y, GAUGE_W, GAUGE_H as u16, GRAY);
     let (x, y) = (GAUGE_X + 1, GAUGE_Y + 1);
     let (w, h) = (GAUGE_W - 2, GAUGE_H - 2);
     let scale = |cdeg: i32| (cdeg.clamp(0, 9000) * h as i32 / 9000) as i16;
 
-    let lit = scale(st.el_cdeg as i32);
-    let top = y + h - lit;
-    (api.fill_rect)(x, y, w, (top - y) as u16, DIM);
-    if lit > 0 {
-        let c = el_color(st.el_cdeg as i32 / 100);
-        (api.fill_rect)(x, top, w, lit as u16, c);
+    let top = h - scale(st.el_cdeg as i32);
+    let (low, mid, max) = (h - scale(3000), h - scale(6000), h - scale(st.max_el_cdeg as i32));
+    // Row by row in the final colours (the frame is the row above and below).
+    for k in -1..h + 1 {
+        let c = if k == max {
+            WHITE
+        } else if k < 0 || k == h || k == low || k == mid {
+            GRAY
+        } else if k >= top {
+            el_color(st.el_cdeg as i32 / 100)
+        } else {
+            DIM
+        };
+        (api.fill_rect)(x, y + k, w, 1, c);
     }
-    (api.fill_rect)(x, y + h - scale(3000), w, 1, GRAY);
-    (api.fill_rect)(x, y + h - scale(6000), w, 1, GRAY);
-    (api.fill_rect)(x, y + h - scale(st.max_el_cdeg as i32), w, 1, WHITE);
+    (api.fill_rect)(GAUGE_X, GAUGE_Y, 1, GAUGE_H as u16, GRAY);
+    (api.fill_rect)(GAUGE_X + GAUGE_W as i16 - 1, GAUGE_Y, 1, GAUGE_H as u16, GRAY);
 }
 
 // sky plot

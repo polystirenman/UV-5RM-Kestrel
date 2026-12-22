@@ -12,6 +12,10 @@
 //! - Side 1 skips the current channel until you leave the list.
 //! - EXIT back to the lists, hold EXIT leaves.
 
+#[path = "../../shown.rs"]
+mod shown;
+use shown::Shown;
+
 use bf5rh_abi::{Api, AppEvent, AppResult, ListRow};
 
 const KIND_SINGLE: u8 = 2;
@@ -110,7 +114,12 @@ struct State {
     last: i32, // last channel heard, -1 none
     skip: [u8; MAX_CH / 8],
     dirty: bool,
+    /// The scan screen is up, and which key bar it shows.
+    up: bool,
+    up_paused: bool,
 }
+
+static mut SHOWN: Shown<5> = Shown::new();
 
 static mut STATE: State = State {
     in_list: true,
@@ -124,6 +133,8 @@ static mut STATE: State = State {
     last: -1,
     skip: [0; MAX_CH / 8],
     dirty: true,
+    up: false,
+    up_paused: false,
 };
 
 static mut API_PTR: *const Api = core::ptr::null();
@@ -395,30 +406,43 @@ fn draw(api: &Api) -> AppResult {
     }
     s.dirty = false;
     if s.in_list {
+        s.up = false;
         draw_lists(api, s);
         return AppResult::Continue;
     }
     let l = list(s);
-    top_bar(api);
-    put(api, 3, 0, l.name, WHITE, BLACK, F6);
-    if l.am {
-        put(api, W - 13, 1, b"AM", SUB, BLACK, F5);
+    let shown = unsafe { &mut *core::ptr::addr_of_mut!(SHOWN) };
+    if !s.up {
+        // Just opened: what stays the same while scanning.
+        s.up = true;
+        s.up_paused = !s.paused;
+        shown.clear();
+        (api.fill_rect)(0, 0, W as u16, 110, BLACK);
+        (api.fill_rect)(0, 10, W as u16, 1, ACCENT);
+        put(api, 3, 0, l.name, WHITE, BLACK, F6);
+        if l.am {
+            put(api, W - 13, 1, b"AM", SUB, BLACK, F5);
+        }
+        let mut c = Buf::new();
+        c.u(api, count(l) as u32);
+        c.s(b" ch");
+        put(api, W - 3 - c.n as i16 * 6, 84, c.t(), GRAY, BLACK, F6);
     }
 
-    // The channel being scanned or heard, big.
-    (api.fill_rect)(0, 11, W as u16, 69, BLACK);
+    // The channel being scanned or heard, big. Each line is painted over the
+    // old one, and only if it changed.
     let (hz, num) = chan(l, s.ch);
     let mut f = Buf::new();
     f.freq(api, hz);
     let color = if s.listening { GREEN } else if s.paused { AMBER } else { CYAN };
-    put(api, (W - f.n as i16 * 9) / 2, 18, f.t(), color, BLACK, F9);
+    shown.line(api, 0, 0, W, (W - f.n as i16 * 9) / 2, 18, f.t(), color, BLACK, F9);
+    let mut c = Buf::new();
     if num != 0 {
-        let mut c = Buf::new();
         c.s(l.short);
         c.s(b" ");
         c.u(api, num as u32);
-        put(api, (W - c.n as i16 * 6) / 2, 40, c.t(), WHITE, BLACK, F6);
     }
+    shown.line(api, 1, 0, W, (W - c.n as i16 * 6) / 2, 40, c.t(), WHITE, BLACK, F6);
     let mut st_line = Buf::new();
     if s.listening || s.paused {
         st_line.s(if s.paused { b"Paused " } else { b"RX " });
@@ -426,26 +450,24 @@ fn draw(api: &Api) -> AppResult {
     } else {
         st_line.s(b"Scanning");
     }
-    put(api, (W - st_line.n as i16 * 6) / 2, 56, st_line.t(), color, BLACK, F6);
+    shown.line(api, 2, 0, W, (W - st_line.n as i16 * 6) / 2, 56, st_line.t(), color, BLACK, F6);
 
     // Squelch level and the last channel heard.
-    (api.fill_rect)(0, 80, W as u16, 30, BLACK);
     let mut q = Buf::new();
     q.s(b"SQL ");
     q.dbm(api, s.sql as i32);
-    put(api, 3, 84, q.t(), GRAY, BLACK, F6);
-    let mut c = Buf::new();
-    c.u(api, count(l) as u32);
-    c.s(b" ch");
-    put(api, W - 3 - c.n as i16 * 6, 84, c.t(), GRAY, BLACK, F6);
+    shown.line(api, 3, 0, 100, 3, 84, q.t(), GRAY, BLACK, F6);
+    let mut b = Buf::new();
     if s.last >= 0 {
-        let mut b = Buf::new();
         b.s(b"Last ");
         chan_label(api, l, s.last as u16, &mut b);
-        put(api, 3, 100, b.t(), WHITE, BLACK, F6);
     }
+    shown.line(api, 4, 0, W, 3, 100, b.t(), WHITE, BLACK, F6);
 
-    hints(api, if s.paused { b"MENU go|*/# sql|S1 skip" } else { b"MENU pause|*/# sql|S1 skip" });
+    if s.paused != s.up_paused {
+        s.up_paused = s.paused;
+        hints(api, if s.paused { b"MENU go|*/# sql|S1 skip" } else { b"MENU pause|*/# sql|S1 skip" });
+    }
     AppResult::Continue
 }
 
@@ -465,11 +487,6 @@ fn hints(api: &Api, line: &[u8]) {
         put(api, x + 2, 114, k, BLACK, CAP, F5);
         x = (api.draw_text)(x + kw + 2, 114, t.as_ptr(), t.len() as u16, SUB, BAR, F5) as i16 + 5;
     }
-}
-/// The title row: black, a blue rule under it.
-fn top_bar(api: &Api) {
-    (api.fill_rect)(0, 0, 160, 10, BLACK);
-    (api.fill_rect)(0, 10, 160, 1, ACCENT);
 }
 
 fn draw_lists(api: &Api, s: &State) {

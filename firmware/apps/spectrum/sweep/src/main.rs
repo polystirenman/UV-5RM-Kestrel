@@ -101,6 +101,8 @@ struct State {
     wf_head: u8,
     wf_fill: u8,
 
+    /// Where the big frequency was painted last.
+    freq_x: i16,
     dirty: bool,
     full: bool,
 }
@@ -131,6 +133,7 @@ static mut STATE: State = State {
     listen_skip: false,
     wf_head: 0,
     wf_fill: 0,
+    freq_x: 0,
     dirty: true,
     full: true,
 };
@@ -249,7 +252,7 @@ impl State {
         self.wf_fill = 0;
         self.sweep_max = 0;
         self.peak_rssi = 0;
-        self.dirty = true;
+        self.full = true;
         // Frequencies hidden as noise stay hidden.
         for &hz in self.sv.hidden() {
             if hz >= self.c.start_hz && hz <= self.c.stop_hz {
@@ -341,6 +344,7 @@ fn tick(api: &Api) -> AppResult {
             (api.set_af_out)(false);
         }
         st.fm_wait = false;
+        st.full = true;
     }
     let t0 = (api.uptime_100us)();
     loop {
@@ -589,6 +593,7 @@ fn key(api: &Api, id: u8, kind: u8) -> AppResult {
             st.full = true;
         }
         KEY_ASTERISK => {
+            st.full = true;
             st.c.toggle(LISTEN);
             if !st.c.on(LISTEN) && st.listening {
                 stop_listening(api, st);
@@ -679,8 +684,11 @@ fn draw(api: &Api) -> AppResult {
     if !st.dirty && !st.full {
         return AppResult::Continue;
     }
+    // Only a new range or view starts from a black screen; the rest is
+    // painted over the old picture, which would flicker if wiped first.
     if st.full {
         fill(api, 0, 0, W, 128, BLACK);
+        title(api, b"Spectrum");
         hints(api, &[(b"MENU", b"setup"), (b"7", b"peaks"), (b"5", b"tune"), (b"*", b"RX")]);
         st.full = false;
     }
@@ -694,14 +702,11 @@ fn draw(api: &Api) -> AppResult {
 }
 
 /// Title strip; then the frequency big, its level, start and stop.
-fn draw_top(api: &Api, st: &State) {
-    title(api, b"Spectrum");
+fn draw_top(api: &Api, st: &mut State) {
     let mut t = Buf::new();
     // What's on: Hold, Auto scale, aVerage.
     for (f, c) in [(HOLD, b'H'), (AUTO, b'A'), (AVG, b'V')] {
-        if st.c.on(f) {
-            t.ch(c);
-        }
+        t.ch(if st.c.on(f) { c } else { b' ' });
     }
     out(api, &mut t, 52, 1, AMBER, F5);
     if st.fm_on {
@@ -715,7 +720,6 @@ fn draw_top(api: &Api, st: &State) {
     }
     out(api, &mut t, -2, 1, if st.listening { GREEN } else { SUB }, F5);
 
-    fill(api, 0, 10, W, 34, BLACK);
     // Left: the step size (setup shows how many steps).
     t.step(api, st.c.step_hz());
     out(api, &mut t, 2, 17, GRAY, F5);
@@ -732,6 +736,11 @@ fn draw_top(api: &Api, st: &State) {
     t.freq(api, st.freq_at(bin));
     let head = t.n - 2;
     let x = (W - head as i16 * 9 - 10) / 2 + 8;
+    // Wiped only when it gets wider or narrower (at 100 MHz).
+    if x != st.freq_x {
+        st.freq_x = x;
+        fill(api, 40, 12, 90, 16, BLACK);
+    }
     put(api, x + head as i16 * 9, 20, &t.b[head..t.n], color, BLACK, F5);
     t.n = head;
     out(api, &mut t, x, 12, color, FQ);
@@ -743,13 +752,20 @@ fn draw_top(api: &Api, st: &State) {
     t.freq(api, st.freq_at((st.steps() - 1) as u16));
     t.n -= 2;
     out(api, &mut t, -2, 33, WHITE, F5);
+    // Spaces around it cover the ends of a longer one.
+    t.s(b"  ");
     if rssi != 0 {
         t.dbm(api, dbm(rssi));
         t.ch(b' ');
         t.s_units(api, dbm(rssi));
-        let x = (W - t.w(5)) / 2;
-        out(api, &mut t, x, 33, color, F5);
+    } else {
+        while t.n < 14 {
+            t.ch(b' ');
+        }
     }
+    t.s(b"  ");
+    let x = (W - t.w(5)) / 2;
+    out(api, &mut t, x, 33, color, F5);
 }
 
 /// Draws the text and empties the buffer. A negative x right-aligns it
@@ -774,16 +790,20 @@ fn draw_graph(api: &Api, st: &State) {
     let bottom = gb();
     let grid_on = st.c.on(GRIDF);
     // Grid: a dotted line every 10 dB.
-    let mut grid = [0i16; 12];
-    let mut g = 0;
-    let mut d = (st.lo as i32 + 9).div_euclid(10) * 10;
-    while grid_on && d < st.hi as i32 && g < grid.len() {
-        grid[g] = y_of_dbm(d);
-        g += 1;
-        d += 10;
-    }
+    // The squelch level by its line, on the right: the graph is left out
+    // under it.
+    let mut q = Buf::new();
+    q.dbm(api, st.c.sql_dbm as i32);
+    let qx = W - q.w(5);
+    let qy = if sql_y - 9 < GRAPH_TOP { sql_y + 2 } else { sql_y - 9 };
+    let d0 = (st.lo as i32 + 9).div_euclid(10) * 10;
     for y in GRAPH_TOP..=bottom {
-        let on_grid = grid[..g].contains(&y);
+        let mut on_grid = false;
+        let mut d = d0;
+        while grid_on && d < st.hi as i32 {
+            on_grid |= y == y_of_dbm(d);
+            d += 10;
+        }
         for x in 0..W as usize {
             let b = x * n / W as usize;
             let v = st.bins[b];
@@ -814,13 +834,10 @@ fn draw_graph(api: &Api, st: &State) {
                 BLACK
             };
         }
-        (api.blit)(0, y, W as u16, 1, row.as_ptr());
+        let w = if (qy..qy + 8).contains(&y) { qx } else { W };
+        (api.blit)(0, y, w as u16, 1, row.as_ptr());
     }
-    // The squelch level by its line, on the right.
-    let mut q = Buf::new();
-    q.dbm(api, st.c.sql_dbm as i32);
-    let y = if sql_y - 9 < GRAPH_TOP { sql_y + 2 } else { sql_y - 9 };
-    put(api, W - q.w(5) - 1, y, q.t(), GREEN, BLACK, F5);
+    put(api, qx, qy, q.t(), GREEN, BLACK, F5);
 }
 
 /// Newest sweep on top, older ones scrolling down.
@@ -829,17 +846,12 @@ fn draw_waterfall(api: &Api, st: &State) {
     let n = st.count() as usize;
     let w = wf();
     for r in 0..WF_ROWS {
-        if r < st.wf_fill as usize {
-            let base = ((st.wf_head as usize + WF_ROWS - r) % WF_ROWS) * MAX_BINS as usize / 2;
-            for x in 0..W as usize {
-                let i = x * n / W as usize;
-                let b = w[base + i / 2];
-                row[x] = WF_PALETTE[(if i & 1 == 0 { b & 15 } else { b >> 4 }) as usize];
-            }
-        } else {
-            for p in row.iter_mut() {
-                unsafe { core::ptr::write_volatile(p, BLACK) };
-            }
+        let base = ((st.wf_head as usize + WF_ROWS - r) % WF_ROWS) * MAX_BINS as usize / 2;
+        for x in 0..W as usize {
+            let i = x * n / W as usize;
+            // Rows not swept yet are black, the palette's first.
+            let b = if r < st.wf_fill as usize { w[base + i / 2] } else { 0 };
+            row[x] = WF_PALETTE[(if i & 1 == 0 { b & 15 } else { b >> 4 }) as usize];
         }
         for y in r * WF_PX / WF_ROWS..(r + 1) * WF_PX / WF_ROWS {
             (api.blit)(0, WF_TOP + y as i16, W as u16, 1, row.as_ptr());

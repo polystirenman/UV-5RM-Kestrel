@@ -84,6 +84,8 @@ struct State {
     dirty_hi: usize,
     cursor_col: usize,
     scroll: usize,
+    /// The list row shown as picked (`WIPED`: none is on screen).
+    shown_sel: usize,
 
     run_hz: u32,
     run_peak: u8,
@@ -120,6 +122,7 @@ static mut STATE: State = State {
     dirty_hi: 0,
     cursor_col: 0,
     scroll: 0,
+    shown_sel: WIPED,
     run_hz: 0,
     run_peak: 0,
     run_pos: 0,
@@ -426,8 +429,9 @@ fn tick(api: &Api) -> AppResult {
         }
         return AppResult::Continue;
     }
-    st.status_dirty = true;
     let now = (api.uptime_100us)();
+    // The meter about ten times a second.
+    st.status_dirty |= now & 1023 < 340;
     // The tone, once heard, goes with the hit (list, tune, save).
     let idx = (api.detect_subaudio)();
     if idx >= 0 {
@@ -465,10 +469,8 @@ fn listen_at(api: &Api, st: &mut State, hz: u32) {
     st.view = View::Listen;
     st.list_dirty = true;
     st.status_dirty = true;
-    let am = (AM_LOW_HZ..=AM_HIGH_HZ).contains(&hz);
-    let m = if st.r.c.modsel > 0 { st.r.c.modsel - 1 } else { am as u8 };
     (api.set_agc_fix)(AGC_AUTO);
-    (api.set_modulation)(m);
+    (api.set_modulation)(mode_of(st, hz));
     (api.set_rx_freq)(hz);
     (api.set_bandwidth)(true);
     (api.set_subaudio_rx)(0);
@@ -490,15 +492,34 @@ fn stop_listen(api: &Api, st: &mut State) {
     start_sweep_rx(api);
 }
 
-/// The VFO goes to the hit listened to (or picked), with its tone.
-fn to_vfo(api: &Api, st: &State) -> AppResult {
-    let hz = if st.view == View::Listen {
+/// The signal listened to, or the one picked in the list; 0 if none.
+#[inline(never)]
+fn picked(st: &State) -> u32 {
+    if st.view == View::Listen {
         st.listen_hz
     } else if st.r.n_hits > 0 {
         st.r.hits[st.selected()].hz
     } else {
+        0
+    }
+}
+
+/// The mode a signal is heard in: 0 FM, 1 AM, 2 USB.
+#[inline(never)]
+fn mode_of(st: &State, hz: u32) -> u8 {
+    if st.r.c.modsel > 0 {
+        st.r.c.modsel - 1
+    } else {
+        (AM_LOW_HZ..=AM_HIGH_HZ).contains(&hz) as u8
+    }
+}
+
+/// The VFO goes to the hit listened to (or picked), with its tone.
+fn to_vfo(api: &Api, st: &State) -> AppResult {
+    let hz = picked(st);
+    if hz == 0 {
         return AppResult::Continue;
-    };
+    }
     let tone = st.hit_at(hz).map(|i| st.r.hits[i].tone).unwrap_or(-1);
     let code = if tone >= 0 { (api.subaudio_code_of_index)(tone as i32) } else { 0 };
     (api.save_master_vfo)(hz, code);
@@ -592,15 +613,6 @@ fn move_selection(st: &mut State, down: bool) {
 
 // --- drawing ---------------------------------------------------------------
 
-/// Text over the old line, then clear only what's left: no blank flash.
-fn line(api: &Api, y: i16, s: &[u8], fg: u16) {
-    fill(api, 0, y, 1, 8, BLACK);
-    let end = put(api, 1, y, s, fg, BLACK, F5);
-    if end < W {
-        fill(api, end, y, W - end, 8, BLACK);
-    }
-}
-
 fn raw_to_y(raw: u8, base: u8) -> i16 {
     let v = (raw as u32).saturating_sub(base as u32).min(GRAPH_RAW_SPAN);
     let h = (GRAPH_BOTTOM - GRAPH_TOP) as u32;
@@ -611,24 +623,30 @@ fn color(st: &State, raw: u8) -> u16 {
     strength_color(raw as i32 - st.trigger() as i32)
 }
 
+/// One column in its final colours: wiping it first was seen as flicker.
 fn draw_column(api: &Api, st: &State, x: usize) {
-    let top = raw_to_y(st.cur[x], st.graph_base);
-    let peak = raw_to_y(st.hold[x], st.graph_base);
-    let xi = x as i16;
-    let height = GRAPH_BOTTOM - GRAPH_TOP + 1;
-    // Faint grid every 20 columns.
-    fill(api, xi, GRAPH_TOP, 1, height, if x % 20 == 0 { GRID } else { BLACK });
-    if peak < top {
-        fill(api, xi, peak, 1, top - peak, HOLD);
-    }
-    if st.cur[x] > 0 {
-        fill(api, xi, top, 1, GRAPH_BOTTOM - top + 1, color(st, st.cur[x]));
-    }
+    const H: usize = (GRAPH_BOTTOM - GRAPH_TOP + 1) as usize;
+    let mut px = [0u16; H];
+    let y_of = |raw: u8| (raw_to_y(raw, st.graph_base) - GRAPH_TOP) as usize;
+    let cur = st.cur[x];
+    let (top, peak) = (if cur > 0 { y_of(cur) } else { H }, y_of(st.hold[x]));
     // Dotted trigger level: a signal over it is listed.
-    let t = raw_to_y(st.trigger().min(255) as u8, st.graph_base);
-    if x % 3 == 0 && t < top {
-        fill(api, xi, t, 1, 1, RED);
+    let t = if x % 3 == 0 { y_of(st.trigger().min(255) as u8) } else { H };
+    let c = color(st, cur);
+    for (y, p) in px.iter_mut().enumerate() {
+        *p = if y >= top {
+            c
+        } else if y == t {
+            RED
+        } else if y >= peak && y < H - 1 {
+            HOLD
+        } else if x % 20 == 0 {
+            GRID // faint, every 20 columns
+        } else {
+            BLACK
+        };
     }
+    (api.blit)(x as i16, GRAPH_TOP, 1, H as u16, px.as_ptr());
 }
 
 /// The screen column a frequency falls in.
@@ -642,10 +660,10 @@ fn draw_header(api: &Api, st: &State) {
     fill(api, 0, 0, W, 9, BAR_BG);
     let mut b = Buf::new();
     b.freq(api, lo);
-    put(api, 1, 1, b.t(), SUB, BAR_BG, F5);
-    let mut b = Buf::new();
+    part(api, 1, 1, 0, &mut b, SUB, BAR_BG);
     b.freq(api, hi);
-    put(api, W - 1 - b.w(5), 1, b.t(), SUB, BAR_BG, F5);
+    let x = W - 1 - b.w(5);
+    part(api, x, 1, 0, &mut b, SUB, BAR_BG);
     let name = BANDS[st.r.c.band as usize].0;
     put(api, 80 - name.len() as i16 * 5 / 2, 1, name, WHITE, BAR_BG, F5);
 }
@@ -657,68 +675,85 @@ fn draw_list(api: &Api, st: &mut State) {
     } else if sel >= st.scroll + LIST_ROWS {
         st.scroll = sel + 1 - LIST_ROWS;
     }
+    // A row is wiped only when its background changes; otherwise its parts,
+    // of fixed widths, are painted over the old ones.
+    let (was, now) = (st.shown_sel, sel - st.scroll);
+    st.shown_sel = now;
     for slot in 0..LIST_ROWS {
         let y = LIST_Y + slot as i16 * ROW_H;
         let i = st.scroll + slot;
-        if i >= st.r.n_hits as usize {
-            fill(api, 0, y, W, ROW_H, BLACK);
-            if slot == 0 {
+        let on = slot == now;
+        let none = i >= st.r.n_hits as usize;
+        let bg = if on && !none { ACCENT } else { BLACK };
+        if none || was != now && (on || slot == was || was == WIPED) {
+            fill(api, 0, y, W, ROW_H, bg);
+        }
+        if none {
+            if on {
                 put(api, 1, y, b"No signals yet", GRAY, BLACK, F5);
+                st.shown_sel = WIPED;
             }
             continue;
         }
         let h = st.r.hits[i];
-        let on = i == sel;
-        let bg = if on { ACCENT } else { BLACK };
-        fill(api, 0, y, W, ROW_H, bg);
         // Strength bar on the left, coloured like the graph.
         let len = (h.peak.saturating_sub(st.r.floor) / 3).clamp(1, 8) as i16;
         fill(api, 1, y + 2, len, 4, color(st, h.peak));
+        fill(api, 1 + len, y + 2, 9 - len, 4, bg);
         let mut b = Buf::new();
         b.freq(api, h.hz);
-        put(api, 11, y, b.t(), WHITE, bg, F5);
-        let mut d = Buf::new();
-        d.dbm(api, h.peak);
-        d.s(b" x");
-        d.u(api, h.count as u32);
-        put(api, 61, y, d.t(), if on { WHITE } else { GRAY }, bg, F5);
+        part(api, 11, y, 9, &mut b, WHITE, bg);
+        b.dbm(api, h.peak);
+        b.s(b" x");
+        b.u(api, h.count as u32);
+        part(api, 61, y, 11, &mut b, if on { WHITE } else { GRAY }, bg);
         if h.tone >= 0 {
-            let mut t = Buf::new();
-            t.tone(api, h.tone);
-            put(api, 118, y, t.t(), if on { WHITE } else { GREEN }, bg, F5);
+            b.tone(api, h.tone);
         }
+        part(api, 116, y, 8, &mut b, if on { WHITE } else { GREEN }, bg);
     }
+}
+
+/// Nothing of the list is on screen.
+const WIPED: usize = 99;
+
+/// Small text with spaces up to `w` characters, over whatever longer text was
+/// there; empties the buffer.
+#[inline(never)]
+fn part(api: &Api, x: i16, y: i16, w: usize, b: &mut Buf, fg: u16, bg: u16) {
+    while b.n < w {
+        b.ch(b' ');
+    }
+    put(api, x, y, b.t(), fg, bg, F5);
+    b.n = 0;
 }
 
 /// Listening: a card over the list with the frequency in the tall digits,
 /// its tone and mode; the live part is drawn by `draw_meter`.
 fn draw_card(api: &Api, st: &State) {
     fill(api, 0, LIST_Y, W, HINT_Y - LIST_Y, BLACK);
-    fill(api, 0, LIST_Y, 2, 46, GREEN);
+    fill(api, 0, LIST_Y, 2, 45, GREEN); // within the list's rows
     let mut b = Buf::new();
     b.freq(api, st.listen_hz);
     put(api, 6, LIST_Y + 1, b.t(), WHITE, BLACK, FQ);
-    let am = (AM_LOW_HZ..=AM_HIGH_HZ).contains(&st.listen_hz);
-    let m = if st.r.c.modsel > 0 { st.r.c.modsel } else { 1 + am as u8 };
+    b.n = 0;
+    let m = 1 + mode_of(st, st.listen_hz);
     put(api, 98, LIST_Y + 1, MOD_TEXT[m as usize], CYAN, BLACK, F6);
     if let Some(i) = st.hit_at(st.listen_hz) {
         let h = st.r.hits[i];
-        let mut t = Buf::new();
         if h.tone >= 0 {
-            t.tone(api, h.tone);
+            b.tone(api, h.tone);
         }
-        put(api, 98, LIST_Y + 10, t.t(), GREEN, BLACK, F5);
-        let mut c = Buf::new();
-        c.s(b"Heard x");
-        c.u(api, h.count as u32);
-        put(api, 6, LIST_Y + 38, c.t(), SUB, BLACK, F5);
+        part(api, 98, LIST_Y + 10, 0, &mut b, GREEN, BLACK);
+        b.s(b"Heard x");
+        b.u(api, h.count as u32);
+        part(api, 6, LIST_Y + 38, 0, &mut b, SUB, BLACK);
     }
     if st.r.c.on(AUTO) {
-        let mut a = Buf::new();
-        a.s(b"Auto: on after ");
-        a.u(api, HANGS[st.r.c.hang as usize] as u32);
-        a.s(b"S quiet");
-        put(api, 6, STATUS_Y, a.t(), DIM, BLACK, F5);
+        b.s(b"Auto: on after ");
+        b.u(api, HANGS[st.r.c.hang as usize] as u32);
+        b.s(b"S quiet");
+        part(api, 6, STATUS_Y, 0, &mut b, DIM, BLACK);
     }
 }
 
@@ -734,23 +769,18 @@ fn draw_meter(api: &Api, st: &State) {
     }
     let mut s = Buf::new();
     s.s_units(api, raw);
-    s.s(b"  ");
-    put(api, 110, y - 1, s.t(), WHITE, BLACK, F5);
-    let mut q = Buf::new();
-    q.s(b"SQL ");
-    q.u(api, st.r.c.sql as u32);
+    part(api, 110, y - 1, 6, &mut s, WHITE, BLACK);
+    s.s(b"SQL ");
+    s.u(api, st.r.c.sql as u32);
     if st.r.c.sql == 0 {
-        q.s(b" OFF");
+        s.s(b" OFF");
     }
-    q.s(b"   ");
-    put(api, 6, y + 10, q.t(), AMBER, BLACK, F5);
+    part(api, 6, y + 10, 9, &mut s, AMBER, BLACK);
     let (t, c): (&[u8], u16) = if st.open { (b" Open ", GREEN) } else { (b"Closed", DIM) };
-    fill(api, 56, y + 9, 32, 9, c);
+    fill(api, 56, y + 10, 1, 8, c);
     put(api, 57, y + 10, t, BLACK, c, F5);
-    let mut d = Buf::new();
-    d.dbm(api, raw);
-    d.s(b"  ");
-    put(api, 98, y + 10, d.t(), SUB, BLACK, F5);
+    s.dbm(api, raw);
+    part(api, 98, y + 10, 9, &mut s, SUB, BLACK);
 }
 
 fn draw_status(api: &Api, st: &State) {
@@ -775,7 +805,7 @@ fn draw_status(api: &Api, st: &State) {
         a.u(api, st.pass_tenths % 10);
         a.ch(b'S');
     }
-    line(api, STATUS_Y, a.t(), GRAY);
+    part(api, 1, STATUS_Y, 28, &mut a, GRAY, BLACK);
 }
 
 /// The key bar: listening, or two sweep pages swapping every 4 s.
@@ -798,6 +828,7 @@ fn draw(api: &Api) -> AppResult {
     if st.full {
         fill(api, 0, 0, W, 128, BLACK);
         st.bar = 255;
+        st.shown_sel = WIPED;
         draw_header(api, st);
         st.dirty_lo = 0;
         st.dirty_hi = COLS - 1;
@@ -811,24 +842,30 @@ fn draw(api: &Api) -> AppResult {
         }
         st.dirty_lo = COLS;
         st.dirty_hi = 0;
-        fill(api, 0, CURSOR_Y, W, 2, BLACK);
-        fill(api, 0, CURSOR_Y, W, 1, GRID);
-        fill(api, (st.cursor_col.min(COLS - 2)) as i16, CURSOR_Y, 2, 1, WHITE);
-        let hz = if st.view == View::Listen {
-            st.listen_hz
-        } else if st.r.n_hits > 0 {
-            st.r.hits[st.selected()].hz
-        } else {
-            0
-        };
-        if hz != 0 {
-            fill(api, col_of(st, hz) - 1, CURSOR_Y, 3, 2, YELLOW);
+        // The sweep's place and the picked signal, on two rows of pixels.
+        let hz = picked(st);
+        let at = if hz != 0 { col_of(st, hz) } else { -9 };
+        let cur = st.cursor_col.min(COLS - 2) as i16;
+        let mut row = [0u16; 2 * COLS];
+        for (i, p) in row.iter_mut().enumerate() {
+            let x = (i % COLS) as i16;
+            *p = if (x - at).abs() <= 1 {
+                YELLOW
+            } else if i >= COLS {
+                BLACK
+            } else if x == cur || x == cur + 1 {
+                WHITE
+            } else {
+                GRID
+            };
         }
+        (api.blit)(0, CURSOR_Y, W as u16, 2, row.as_ptr());
     }
     let listen = st.view == View::Listen;
     if st.list_dirty {
         st.list_dirty = false;
         if listen {
+            st.shown_sel = WIPED;
             draw_card(api, st);
         } else {
             draw_list(api, st);
