@@ -3,6 +3,7 @@
 Open-source firmware written in Rust for the Baofeng UV-5RM (AT32F421 processor, BK4829 RF chip),
 plus sixteen add-on apps: a spectrum view, band sweep, scanner, satellite tracking, short text
 messages, a fox-hunt meter, a two-radio range check and more.
+**[You can program the channels with CHIRP](#program-it-with-chirp)**, using Kestrel's own driver.
 
 It is built on [UV-5RM-Radio-Mod](https://github.com/jakegarrett13-afk/UV-5RM-Radio-Mod) by
 jakegarrett13-afk. See [Credits](#credits).
@@ -14,8 +15,8 @@ checking, backing up and flashing the radio and installing the apps, and it can 
 or Edge on a computer, and a Baofeng programming cable.
 
 > **Flashing can't be undone.** No copy of the factory firmware is known for this hardware, so
-> there's no way back to stock, and CHIRP stops working with the radio. A bad flash could brick it.
-> It has been tested on one radio. Use it at your own risk.
+> there's no way back to stock. A bad flash could brick it. Kestrel has been tested on one radio. Use it at
+> your own risk. To use CHIRP afterwards, load [Kestrel's own driver](#program-it-with-chirp).
 
 <a href="https://polystirenman.github.io/UV-5RM-Kestrel/web/"><img src="docs/screenshots/web-flasher.png" width="700" alt="The web flasher's first step: checking that Kestrel fits your radio"></a>
 
@@ -162,6 +163,24 @@ cable and a charged battery. In short:
 
 Step-by-step commands: [docs/INSTALL.md](docs/INSTALL.md). Building from source:
 [docs/BUILDING.md](docs/BUILDING.md).
+
+## Program it with CHIRP
+
+Kestrel works with [CHIRP](https://chirpmyradio.com): download the channels, edit them and upload them again,
+over the same programming cable. CHIRP's built-in UV-5RM entry is for the factory firmware, so load Kestrel's
+driver first:
+
+1. Download the driver, **[chirp/kestrel_chirp.py](chirp/kestrel_chirp.py)** (the **Download raw file** button
+   on that page).
+2. In CHIRP, turn on **Help → Developer Mode** and restart CHIRP. You do this once.
+3. Choose **File → Load Module…**, accept the warning and pick the file. Do this each time you start CHIRP.
+4. With the radio on its main screen, choose **Radio → Download from radio…**, then **Baofeng** and
+   **UV-5RM Kestrel**.
+5. Edit the channels, then choose **Radio → Upload to radio…**
+
+It covers names, frequencies, tones, modes, power, the scan list and TX lock. Settings and apps aren't changed.
+
+**[Full CHIRP guide](docs/CHIRP.md):** every step, what the columns mean, and what to try if something doesn't work.
 
 ## On the air
 

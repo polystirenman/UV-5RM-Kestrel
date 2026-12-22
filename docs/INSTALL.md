@@ -1,7 +1,7 @@
 # Installing
 
-> **Read this first.** Once a stock radio is flashed it can't go back, and CHIRP stops working with
-> it. Only flash a radio whose ID screen (turn it on while holding **8**) says `5RHNRF B` and
+> **Read this first.** Once a stock radio is flashed it can't go back. CHIRP then needs
+> [Kestrel's own driver](CHIRP.md). Only flash a radio whose ID screen (turn it on while holding **8**) says `5RHNRF B` and
 > `V0.07`, or `5RHNRFB-YP07`: see the [README](../README.md#check-your-radio-first).
 
 ## The easy way: your browser
@@ -125,10 +125,14 @@ How to use the radio from here on: the [user manual](MANUAL.md).
 - **Clock and position:** set the time zone, and your latitude and longitude for Satellite and
   Locator, in Settings. Satellite asks for the UTC date and time when the clock isn't set.
 
+## Channels with CHIRP
+
+CHIRP can read and write the radio's channels directly once you load Kestrel's driver,
+[`chirp/kestrel_chirp.py`](../chirp/kestrel_chirp.py). The [CHIRP guide](CHIRP.md) shows how.
+
 ## Channels from a CHIRP CSV
 
-CHIRP can't talk to the radio any more, but you can still edit channels in CHIRP, export them as CSV
-and load them:
+You can also load channels from a CSV file, such as one exported from CHIRP:
 
 ```
 python3 tools/csv2channels.py my-channels.csv channels.bin

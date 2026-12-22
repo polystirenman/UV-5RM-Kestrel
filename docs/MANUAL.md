@@ -1043,13 +1043,15 @@ for flashing.
 | Job | How |
 |---|---|
 | Back up channels and settings | `tools/backup_radio.py` ([INSTALL.md](INSTALL.md#1-back-up-the-radio)) |
+| Read, edit and write channels in CHIRP | Load `chirp/kestrel_chirp.py` into CHIRP ([CHIRP guide](CHIRP.md)) |
 | Load channels from a CHIRP CSV | `tools/csv2channels.py`, then `tools/write_channels.py` ([INSTALL.md](INSTALL.md#channels-from-a-chirp-csv)) |
 | Install or update apps | `tools/cps_tool.py` ([INSTALL.md](INSTALL.md#4-install-the-apps)) |
 | Load satellite data | `firmware/tools/push_sat.py` ([INSTALL.md](INSTALL.md#satellites)) |
 | Update the firmware | Flash mode and `tools/flash_bf.py` ([INSTALL.md](INSTALL.md#3-flash-the-firmware)) |
 
-CHIRP itself can't program the radio after flashing; edit in CHIRP and export a CSV instead. The
-CSV's Mode column sets FM, AM or USB per channel.
+**CHIRP** works with the radio once you load Kestrel's driver into it; CHIRP's own UV-5RM entry is for the
+factory firmware. The [CHIRP guide](CHIRP.md) goes through it step by step. It handles the channels only, not
+settings or apps. In CHIRP and in a CSV, the Mode column sets FM, AM or USB per channel.
 
 ## 15. Troubleshooting
 

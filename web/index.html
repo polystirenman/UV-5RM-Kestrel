@@ -288,6 +288,8 @@ summary { cursor: pointer; font-weight: 600; }
     <div class="row"><button id="chReadBtn" class="main">Read from radio</button><label for="chFile" class="soft">or open a file</label><input type="file" id="chFile" accept=".csv,.txt,.tsv,.bin,.zip"></div>
     <p class="small soft">A file can be a CHIRP <code>.csv</code>, a backup <code>.zip</code> or <code>radio_channels.bin</code>. CSV columns can be
       in any order. To lock a channel's transmitter, write <code>TX lock</code> in its Comment. Airband channels are always TX locked.</p>
+    <p class="small soft">Prefer CHIRP? It can read and write the radio directly with Kestrel's driver:
+      <a href="https://github.com/polystirenman/UV-5RM-Kestrel/blob/main/docs/CHIRP.md" target="_blank" rel="noopener">CHIRP guide</a>.</p>
     <div class="note" id="chNote"></div>
     <div class="row hidden" id="chOldRow"><button id="chOldLoad">Load the old list</button><button id="chOldSave">Save the old list</button><span class="soft small">What the radio had before the last write.</span></div>
   </div>
