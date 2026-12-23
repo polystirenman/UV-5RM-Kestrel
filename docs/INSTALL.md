@@ -72,7 +72,7 @@ You want `BOOTLOADER ANSWERED`.
 ## 3. Flash the firmware
 
 ```
-python3 tools/flash_bf.py release/firmware.BF PORT c0ea3d1bf46c4515
+python3 tools/flash_bf.py release/firmware.BF PORT 3fbba53639563faa
 ```
 
 The last argument is the start of the file's SHA-256 (see `release/SHA256SUMS`); the tool refuses a
@@ -100,9 +100,11 @@ python3 tools/cps_tool.py PORT app \
 Each app is read back and checked after it's written. Slots 9–15 need the v1.1 firmware or later:
 flash it first.
 
-**Updating from v1.1.5:** nothing to flash; install `6-satellite.app` again.
+**Updating from v1.1.6:** flash the new firmware, then install slots 4, 10 and 15 again.
 
-**Updating from v1.1.4:** the firmware hasn't changed, so there's nothing to flash. Install these eleven
+**Updating from v1.1.5:** flash the new firmware, then install slots 4, 6, 10 and 15 again.
+
+**Updating from v1.1.4:** flash the new firmware, then install these eleven
 apps again: slots 3–7, 9–13 and 15 in the command above. To keep it simple, you can also install all sixteen.
 
 **Updating from anything older:** flash the new firmware, then install all sixteen apps again.

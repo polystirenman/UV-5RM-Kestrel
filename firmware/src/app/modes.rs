@@ -1,6 +1,6 @@
 use super::side_ops;
 use super::{
-    digit_value, scan, App, ChVfoMode, Mode, MAX_CHANNEL_NUM,
+    digit_value, scan, App, Mode, MAX_CHANNEL_NUM,
     STEP_LIST_DECI_HZ,
 };
 use crate::device::keypad::{KeyEvent, KeyEventKind, KeyId};
@@ -305,17 +305,9 @@ fn start_range_scan(app: &mut App, syst: &mut SYST) {
     let lo = app.range_lo_hz;
     persist(app);
     let s = &mut app.sides[app.master];
-    s.vfo_chan = ChVfoMode::Vfo;
-    s.rx_only = false;
     s.reversed = false;
-    s.name = [0; 12];
-    s.rx_freq_hz = lo;
-    s.freq_dir = 0;
-    s.offset_hz = 0;
-    s.cfg.subaudio_rx = SubAudio::None;
-    s.cfg.subaudio_tx = SubAudio::None;
-    s.auto_modulation();
-    s.refresh_cfg_freqs();
+    s.vfo_backup.set_freq_dir(0);
+    s.tune_vfo(lo, SubAudio::None);
     app.save_vfo();
     app.mode = Mode::Standby;
     app.reset_key_idle();

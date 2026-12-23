@@ -1,31 +1,29 @@
 use super::{
-    power_from_raw, power_to_raw, subaudio_from_code, subaudio_to_code,
-    ChVfoMode,
+    modulation_to_raw, power_from_raw, power_to_raw, subaudio_from_code,
+    subaudio_to_code, ChVfoMode,
 };
-use crate::device::radio::{ChannelConfig, Modulation, Power, SubAudio};
-use crate::flash_map::{self, addr};
+use crate::device::radio::{self, ChannelConfig, Modulation, SubAudio};
+use crate::flash_map;
 
-/// Airband is AM; nothing else programmed on this radio is.
-fn modulation_for(freq_hz: u32) -> Modulation {
-    if (108_000_000..=136_000_000).contains(&freq_hz) {
-        Modulation::Am
-    } else {
-        Modulation::Fm
+/// A channel's or VFO's stored mode: 1 FM, 2 AM, 3 USB; anything else
+/// follows the band (airband is AM, nothing else on this radio is).
+fn modulation_for(raw: u8, freq_hz: u32) -> Modulation {
+    match raw {
+        1 => Modulation::Fm,
+        2 => Modulation::Am,
+        3 => Modulation::Usb,
+        _ if radio::is_airband(freq_hz) => Modulation::Am,
+        _ => Modulation::Fm,
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct VfoBackup {
-    pub rx_freq_hz: u32,
-    pub freq_dir: u8,
-    pub offset_hz: u32,
-    pub wide_band: bool,
-    pub power: Power,
-    pub subaudio_tx: SubAudio,
-    pub subaudio_rx: SubAudio,
-    pub ani_target: Option<u8>,
-    pub scramble: u8,
-    pub busy_lock: bool,
+/// `hz` moved by a repeater shift: 1 up, 2 down, else none.
+pub(super) fn shifted(hz: u32, dir: u8, offset_hz: u32) -> u32 {
+    match dir {
+        1 => hz.saturating_add(offset_hz),
+        2 => hz.saturating_sub(offset_hz),
+        _ => hz,
+    }
 }
 
 #[derive(Clone)]
@@ -35,8 +33,6 @@ pub(super) struct Side {
     pub freq_step: u8,
     pub rx_freq_hz: u32,
     pub tx_freq_hz: u32,
-    pub freq_dir: u8,
-    pub offset_hz: u32,
     pub reversed: bool,
     /// Channel has a blank TX frequency; PTT must never key it.
     pub rx_only: bool,
@@ -50,19 +46,17 @@ pub(super) struct Side {
     /// Raw 12-byte channel name (only meaningful when `vfo_chan ==
     /// Channel`); `[0; 12]` in VFO mode or for an unnamed channel.
     pub name: [u8; 12],
-    pub vfo_backup: VfoBackup,
+    /// The side's VFO, current while it is on a channel (see `vfo_record`).
+    /// Its repeater shift is kept only here.
+    pub vfo_backup: flash_map::VfoMode,
 }
 
 impl Side {
     pub fn refresh_cfg_freqs(&mut self) {
         let (tx, rx) = match self.vfo_chan {
             ChVfoMode::Vfo => {
-                let tx = match self.freq_dir {
-                    1 => self.rx_freq_hz.saturating_add(self.offset_hz),
-                    2 => self.rx_freq_hz.saturating_sub(self.offset_hz),
-                    _ => self.rx_freq_hz,
-                };
-                (tx, self.rx_freq_hz)
+                let (dir, offset) = self.shift_dir_offset();
+                (shifted(self.rx_freq_hz, dir, offset), self.rx_freq_hz)
             }
             ChVfoMode::Channel => (self.tx_freq_hz, self.rx_freq_hz),
         };
@@ -78,20 +72,19 @@ impl Side {
     /// Follow the band in VFO mode, leaving a manually chosen USB alone.
     pub fn auto_modulation(&mut self) {
         if matches!(self.cfg.modulation, Modulation::Fm | Modulation::Am) {
-            self.cfg.modulation = modulation_for(self.rx_freq_hz);
+            self.cfg.modulation = modulation_for(0, self.rx_freq_hz);
         }
     }
 
     pub fn load_vfo(&mut self, vfo: &flash_map::VfoMode) {
+        self.vfo_backup = *vfo;
         self.vfo_chan = ChVfoMode::Vfo;
         self.rx_only = false;
         self.name = [0; 12];
         self.rx_freq_hz = vfo.freq_deci_hz() * 10;
-        self.freq_dir = vfo.freq_dir();
         self.ani_target = vfo.ani_target();
         self.scramble = vfo.scramble();
         self.busy_lock = vfo.busy_lock();
-        self.offset_hz = vfo.offset_deci_hz() * 10;
         // Saved as index + 1; 0 is a record from firmware that didn't save it.
         if (1..=super::STEP_LIST_DECI_HZ.len() as u8).contains(&vfo.step) {
             self.freq_step = vfo.step - 1;
@@ -100,67 +93,55 @@ impl Side {
         self.cfg.power = power_from_raw(vfo.tx_power);
         self.cfg.subaudio_tx = subaudio_from_code(vfo.tx_dcs_cts_num);
         self.cfg.subaudio_rx = subaudio_from_code(vfo.rx_dcs_cts_num);
-        self.vfo_backup = VfoBackup {
-            rx_freq_hz: self.rx_freq_hz,
-            freq_dir: self.freq_dir,
-            offset_hz: self.offset_hz,
-            wide_band: self.cfg.wide_band,
-            power: self.cfg.power,
-            subaudio_tx: self.cfg.subaudio_tx,
-            subaudio_rx: self.cfg.subaudio_rx,
-            ani_target: self.ani_target,
-            scramble: self.scramble,
-            busy_lock: self.busy_lock,
-        };
+        self.cfg.modulation = modulation_for(vfo.mode_raw(), self.rx_freq_hz);
         self.refresh_cfg_freqs();
     }
 
-    pub fn to_vfo_bytes(&self) -> [u8; addr::VFO_SIZE as usize] {
-        let mut vfo =
-            flash_map::VfoMode::from_bytes(&[0u8; addr::VFO_SIZE as usize]);
-        vfo.set_freq_deci_hz(self.rx_freq_hz / 10);
-        vfo.set_offset_deci_hz(self.offset_hz / 10);
-        vfo.set_wide_narrow(!self.cfg.wide_band);
-        vfo.tx_power = power_to_raw(self.cfg.power);
-        vfo.rx_dcs_cts_num = subaudio_to_code(self.cfg.subaudio_rx);
-        vfo.tx_dcs_cts_num = subaudio_to_code(self.cfg.subaudio_tx);
+    /// The side's VFO as saved: the live one, or on a channel the one it
+    /// left (with the tuning step, which channel and VFO share).
+    #[inline(never)]
+    pub fn vfo_record(&mut self) -> flash_map::VfoMode {
+        let vfo = &mut self.vfo_backup;
+        if self.vfo_chan == ChVfoMode::Vfo {
+            vfo.set_freq_deci_hz(self.rx_freq_hz / 10);
+            vfo.set_wide_narrow(!self.cfg.wide_band);
+            vfo.tx_power = power_to_raw(self.cfg.power);
+            vfo.rx_dcs_cts_num = subaudio_to_code(self.cfg.subaudio_rx);
+            vfo.tx_dcs_cts_num = subaudio_to_code(self.cfg.subaudio_tx);
+            vfo.set_ani_target(self.ani_target);
+            vfo.set_scramble_busy(self.scramble, self.busy_lock);
+            vfo.set_mode_raw(modulation_to_raw(self.cfg.modulation) + 1);
+        }
         vfo.step = self.freq_step + 1;
-        vfo.set_freq_dir(self.freq_dir);
-        vfo.set_ani_target(self.ani_target);
-        vfo.set_scramble_busy(self.scramble, self.busy_lock);
-        vfo.to_bytes()
+        *vfo
     }
 
     pub fn restore_vfo_from_backup(&mut self) {
-        let backup = self.vfo_backup;
-        self.vfo_chan = ChVfoMode::Vfo;
-        self.rx_only = false;
-        self.name = [0; 12];
-        self.rx_freq_hz = backup.rx_freq_hz;
-        self.freq_dir = backup.freq_dir;
-        self.offset_hz = backup.offset_hz;
-        self.cfg.wide_band = backup.wide_band;
-        self.cfg.power = backup.power;
-        self.cfg.subaudio_tx = backup.subaudio_tx;
-        self.cfg.subaudio_rx = backup.subaudio_rx;
-        self.ani_target = backup.ani_target;
-        self.scramble = backup.scramble;
-        self.busy_lock = backup.busy_lock;
+        let vfo = self.vfo_record();
+        self.load_vfo(&vfo);
+    }
+
+    /// Goes to the VFO, tuned to `freq_hz` with tone `sub`: the VFO as it
+    /// was, not the TX lock, name or mode of a channel the side was on.
+    #[inline(never)]
+    pub fn tune_vfo(&mut self, freq_hz: u32, sub: SubAudio) {
+        self.restore_vfo_from_backup();
+        self.rx_freq_hz = freq_hz;
+        self.cfg.subaudio_rx = sub;
+        self.cfg.subaudio_tx = sub;
+        self.auto_modulation();
         self.refresh_cfg_freqs();
     }
 
     pub fn load_channel(&mut self, num: u16, ch: &flash_map::Channel) {
+        // Whatever loads the channel, the VFO is there to go back to.
+        self.vfo_record();
         self.vfo_chan = ChVfoMode::Channel;
         self.channel_num = num;
         self.rx_freq_hz = ch.rx_freq_deci_hz() * 10;
         self.tx_freq_hz = ch.tx_freq_deci_hz() * 10;
         self.rx_only = ch.tx_is_blank() || ch.tx_lock();
-        self.cfg.modulation = match ch.mode_raw() {
-            1 => Modulation::Fm,
-            2 => Modulation::Am,
-            3 => Modulation::Usb,
-            _ => modulation_for(self.rx_freq_hz),
-        };
+        self.cfg.modulation = modulation_for(ch.mode_raw(), self.rx_freq_hz);
         self.ani_target = ch.ani_target();
         self.scramble = ch.scramble();
         self.busy_lock = ch.busy_lock();
@@ -178,7 +159,10 @@ impl Side {
 
     pub fn shift_dir_offset(&self) -> (u8, u32) {
         match self.vfo_chan {
-            ChVfoMode::Vfo => (self.freq_dir, self.offset_hz),
+            ChVfoMode::Vfo => (
+                self.vfo_backup.freq_dir(),
+                self.vfo_backup.offset_deci_hz() * 10,
+            ),
             ChVfoMode::Channel => {
                 if self.rx_only || self.tx_freq_hz == self.rx_freq_hz {
                     (0, 0)

@@ -12,6 +12,10 @@ impl<'a> Flashlight<'a> {
         Flashlight { gpiof, on: false }
     }
 
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
     pub fn toggle(&mut self) {
         self.on = !self.on;
         board::set_flashlight(self.gpiof, self.on);

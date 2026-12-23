@@ -374,6 +374,9 @@ fn leave_app(app: &mut App, syst: &mut SYST) {
     // here: a fixed AGC (SPECTRUM, SEARCH) would otherwise stay until power
     // off.
     app.radio_mut().set_agc_fix(syst, None);
+    // And a squelch level (the satellite tracker opens it).
+    let sql = app.settings.sql_level;
+    app.radio_mut().set_sql_level(syst, sql);
     app.sync_watching_to_master(syst);
     app.reset_key_idle();
     // An app that just tuned the VFO (save_master_vfo) lands on the main
@@ -1233,11 +1236,7 @@ extern "C" fn api_save_master_vfo(freq_hz: u32, subaudio_code: u16) {
     let sub = subaudio_from_code(subaudio_code);
     let m = app.master_index();
     let s = &mut app.sides[m];
-    s.vfo_chan = ChVfoMode::Vfo;
-    s.rx_freq_hz = freq_hz;
-    s.cfg.subaudio_rx = sub;
-    s.cfg.subaudio_tx = sub;
-    s.refresh_cfg_freqs();
+    s.tune_vfo(freq_hz, sub);
     app.save_vfo();
     unsafe { EXIT_HOME = true };
 }
@@ -1356,15 +1355,11 @@ extern "C" fn api_side_cfg_write(buf: *const u8, len: u16) -> bool {
     s.busy_lock = busy_lock;
     match s.vfo_chan {
         ChVfoMode::Vfo => {
-            s.freq_dir = dir;
-            s.offset_hz = offset_hz;
+            s.vfo_backup.set_freq_dir(dir);
+            s.vfo_backup.set_offset_deci_hz(offset_hz / 10);
         }
         ChVfoMode::Channel => {
-            s.tx_freq_hz = match dir {
-                1 => s.rx_freq_hz.saturating_add(offset_hz),
-                2 => s.rx_freq_hz.saturating_sub(offset_hz),
-                _ => s.rx_freq_hz,
-            };
+            s.tx_freq_hz = super::side::shifted(s.rx_freq_hz, dir, offset_hz);
         }
     }
     app.commit_side_change(syst);

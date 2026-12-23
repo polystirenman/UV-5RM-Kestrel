@@ -102,6 +102,8 @@ fn check_power_off(
     serial.flush();
     app.radio_mut().rf_off(syst);
     app.save_channel_state();
+    // A keypad setting still on screen isn't saved yet.
+    app.end_toast();
     board::set_power_latch(gpiof, false);
     loop {
         cortex_m::asm::wfi();

@@ -1,6 +1,6 @@
 # Kestrel user manual
 
-For Kestrel v1.1.6 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+For Kestrel v1.1.7 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
 the main screen, the keys, scanning, every setting and all sixteen apps. To install the
 firmware, use the [web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/) in your browser, or the Python tools
 in [INSTALL.md](INSTALL.md).
@@ -159,8 +159,10 @@ Changes made with a key show a one-line message for three seconds at the bottom,
 - **Squelch tail removal (STE):** the burst of noise at the end of a transmission is muted. It works
   with radios that send a tail tone; set it in Settings → Audio → STE.
 - **FM, AM and USB** are chosen per channel (hold **8**, or the Mode tile). AM uses the RF chip's
-  AM demodulator, set up for airband. The VFO switches to AM by itself between 108 and 136 MHz.
-- **Narrow** is 12.5 kHz, or 6.25 kHz if you set Settings → All channels → Narrow to 6.25k.
+  AM demodulator, set up for airband. The VFO switches to AM by itself between 108 and 137 MHz.
+- **Narrow** is 12.5 kHz, or 6.25 kHz if you set Settings → All channels → Narrow to 6.25k. It
+  applies to receive and transmit. (Up to v1.1.6 a channel showed `NAR` but was wide on the air.)
+  A station that sounds distorted on a narrow channel is probably wide: hold **5**.
 
 ## 5. VFO and channels
 
@@ -220,6 +222,7 @@ The radio refuses to transmit, and says why, when:
 |---|---|---|
 | `TX prohibited` | Transmit is switched off for everything | Settings → All channels → No TX |
 | `TX prohibited` | The frequency is outside your band lock | Settings → System → Band lock |
+| `TX prohibited` | The frequency is in the airband (108 to 137 MHz), or the mode is not FM | Never in the airband; otherwise hold **8** |
 | `TX prohibited` | This channel is TX locked (padlock in its header) | Hold MENU → TX lock tile, or Channels app |
 | `Battery low no TX` | The battery is too flat to transmit | Charge it |
 | (nothing happens) | Busy lock is on and the channel is busy | Settings → This channel → Busy lock |
@@ -408,7 +411,8 @@ ID, for example) pop up at the bottom of the screen.
 ### Key lock
 
 **Hold \*** locks the keypad (padlock in the status bar); hold it again to unlock. The side keys
-and PTT still work. Settings → Display → Auto lock locks the keys by itself after 5, 10 or
+and PTT still work, but a side key set to Scan or Scanner does nothing while the keys are locked.
+Settings → Display → Auto lock locks the keys by itself after 5, 10 or
 15 seconds without a key press.
 
 ### Colour themes
@@ -430,10 +434,11 @@ no clock battery: the clock starts unset at every power-on.
 - The battery icon shows the charge in four bars, at about 12, 30, 47 and 65 % (of a 2-cell
   pack: about 6.6, 7.1, 7.4 and 7.7 V). No bars means it's nearly flat. The reading pauses while
   you transmit and for ten seconds after, so the bars don't drop on every over.
-- **Charging:** the radio has no charger signal, so it watches the voltage: when it stays about
-  0.2 V above its low for about 20 seconds, the bars fill up in blue one after another until the
+- **Charging:** the radio has no charger signal, so it watches for the small voltage step of
+  the charger going in. About two seconds later the bars fill up in blue one after another, until the
   charger comes out or the charge ends. It can't tell when the charger was already in at power-on,
-  or went in during the first 15 seconds after power-on or the first minute after a transmission.
+  or went in during the first ten seconds after power-on, the first minute after a transmission,
+  or while a station plays, the flashlight is on or an app is open.
 - If the icon reads wrong, Settings → System → Batt cal: measure the battery with a meter and type
   the voltage.
 - **Battery saver** (hold **3**, levels 1–4) lets the receiver sleep in short spells when nothing
@@ -1074,7 +1079,7 @@ settings or apps. In CHIRP and in a CSV, the Mode column sets FM, AM or USB per 
 | Satellite: `Set position: Settings` | Settings → System → Lat and Lon |
 | Satellite: `No pass in 24h` or `TLE … old` | Load fresh satellite data |
 | Battery reading wrong | Settings → System → Batt cal |
-| Charging doesn't show | Plug the charger in with the radio on, at least 15 s after power-on and a minute after transmitting: the icon only notices the voltage rising |
+| Charging doesn't show | Unplug the charger and plug it in again on the main screen, with the radio quiet, at least 10 s after power-on and a minute after transmitting: the icon only notices the voltage step |
 | Everything is red or one colour | A theme: `#` `4` until normal |
 | An app or computer tool gets no answer | The radio must be on at the main screen, not in an app; push the cable in fully |
 
@@ -1098,7 +1103,9 @@ and 70 cm bands, so reception far from them is weak. Transmit is limited by the 
 | GMRS/FRS | 462.550–462.725, 467.550–467.725 MHz and the five MURS channels |
 | CA ham | 144–148, 430–450 MHz |
 | All lock | Nothing |
-| Unlock | Everything the chip can tune |
+| Unlock | Everything the chip can tune, except the airband |
+
+The airband (108 to 137 MHz) is never transmitted on, whatever the plan or the mode.
 
 The band lock is a convenience, not a licence: what you may transmit is set by your licence and
 your country's rules.

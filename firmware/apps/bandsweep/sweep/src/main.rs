@@ -40,7 +40,7 @@ const STATUS_Y: i16 = 111;
 const HINT_Y: i16 = 120;
 
 const AM_LOW_HZ: u32 = 108_000_000;
-const AM_HIGH_HZ: u32 = 136_000_000;
+const AM_HIGH_HZ: u32 = 136_999_999;
 
 /// dB of the graph kept below the noise floor, so noise reads as low grass.
 const GRAPH_BELOW_FLOOR: u8 = 4;

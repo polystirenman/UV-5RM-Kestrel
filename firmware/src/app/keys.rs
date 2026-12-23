@@ -127,7 +127,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
         match ev.key {
             KeyId::Up | KeyId::Down => {
                 app.adjust(syst, super::PANEL[t as usize - 1], ev.key == KeyId::Up);
-                if app.dual_standby {
+                if app.settings.dual_standby {
                     app.edit_tile = 0;
                 }
                 return;
@@ -237,7 +237,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
                 app.toast(super::TOAST_LOCK);
             }
             KeyId::Pound => scan::enter(app, syst),
-            KeyId::Menu if !app.dual_standby => app.edit_tile = 1,
+            KeyId::Menu if !app.settings.dual_standby => app.edit_tile = 1,
             // The blue labels: levels show first, then the arrows change
             // them; toggles (TXP, VOX, WN, TDR, BEEP) flip at once.
             k if digit_value(k).is_some() => {

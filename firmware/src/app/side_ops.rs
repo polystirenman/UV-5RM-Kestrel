@@ -3,7 +3,6 @@ use cortex_m::peripheral::SYST;
 
 use crate::device::radio::{self, Modulation, Power, RawTone, SubAudio};
 
-use super::side;
 use super::{settings, App, ChVfoMode, Mode, MAX_CHANNEL_NUM};
 
 pub(super) fn push_watching_config(app: &mut App) {
@@ -11,6 +10,7 @@ pub(super) fn push_watching_config(app: &mut App) {
     app.radio.set_frequency(s.cfg.freq_hz);
     app.radio.set_tx_frequency(s.cfg.tx_freq_hz);
     app.radio.set_power(s.cfg.power);
+    app.radio.set_wide_bandwidth(s.cfg.wide_band);
     app.radio.set_subaudio_tx(s.cfg.subaudio_tx);
     app.radio.set_subaudio_rx(s.cfg.subaudio_rx);
     app.radio.set_modulation(s.cfg.modulation);
@@ -103,18 +103,6 @@ pub(super) fn toggle_vfo_channel(app: &mut App, syst: &mut SYST) {
     let s = &mut app.sides[app.master];
     match s.vfo_chan {
         ChVfoMode::Vfo => {
-            s.vfo_backup = side::VfoBackup {
-                rx_freq_hz: s.rx_freq_hz,
-                freq_dir: s.freq_dir,
-                offset_hz: s.offset_hz,
-                wide_band: s.cfg.wide_band,
-                power: s.cfg.power,
-                subaudio_tx: s.cfg.subaudio_tx,
-                subaudio_rx: s.cfg.subaudio_rx,
-                ani_target: s.ani_target,
-                scramble: s.scramble,
-                busy_lock: s.busy_lock,
-            };
             let num = s.channel_num;
             let num = if app.storage.is_channel_empty(num) || !modes::contains(app, num) {
                 find_programmed_channel(app, num, true)
@@ -218,7 +206,7 @@ pub(super) fn toggle_modulation(app: &mut App, syst: &mut SYST) {
         });
         app.storage.write_channel_rmw(num, &ch);
     }
-    sync_watching_to_master(app, syst);
+    commit_side_change(app, syst);
 }
 
 pub(super) fn commit_side_change(app: &mut App, syst: &mut SYST) {

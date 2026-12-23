@@ -92,6 +92,11 @@ impl FreqRange {
     }
 }
 
+/// 108 to 137 MHz: received as AM, never transmitted on.
+pub fn is_airband(freq_hz: u32) -> bool {
+    matches!(freq_hz / 1_000_000, 108..=136)
+}
+
 const MAX_FREQ_RANGES: usize = 8;
 
 #[derive(Clone, Copy)]
@@ -977,8 +982,10 @@ impl<'a> Radio<'a> {
     }
 
     #[must_use]
+    /// Never in the airband, whatever the TX range setting or the mode.
     pub fn enter_tx(&mut self, syst: &mut SYST) -> bool {
         if !self.tx_allowed.allows(self.cfg.tx_freq_hz)
+            || is_airband(self.cfg.tx_freq_hz)
             || self.cfg.modulation != Modulation::Fm
         {
             return false;

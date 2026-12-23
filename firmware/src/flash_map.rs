@@ -361,18 +361,18 @@ impl Contact {
     }
 }
 
+/// Packed: each side keeps one in RAM, on the main stack.
 #[derive(Clone, Copy)]
+#[repr(C, packed)]
 pub struct VfoMode {
     freq_digits: [u8; 8],
     pub rx_dcs_cts_num: u16,
     pub tx_dcs_cts_num: u16,
     pub dtmf_group: u8,
-    pub ani: u8,
     pub tx_power: u8,
     vfo_flags: u8,
     pub step: u8,
     offset_digits: [u8; 7],
-    pub sp_mute: u8,
     pub decoder_code: u32,
 }
 
@@ -383,12 +383,10 @@ impl VfoMode {
             rx_dcs_cts_num: u16::from_le_bytes([buf[8], buf[9]]),
             tx_dcs_cts_num: u16::from_le_bytes([buf[10], buf[11]]),
             dtmf_group: buf[14],
-            ani: buf[15],
             tx_power: buf[16],
             vfo_flags: buf[17],
             step: buf[19],
             offset_digits: buf[20..27].try_into().unwrap(),
-            sp_mute: buf[27],
             decoder_code: u32::from_le_bytes([
                 buf[28], buf[29], buf[30], buf[31],
             ]),
@@ -401,12 +399,10 @@ impl VfoMode {
         buf[8..10].copy_from_slice(&self.rx_dcs_cts_num.to_le_bytes());
         buf[10..12].copy_from_slice(&self.tx_dcs_cts_num.to_le_bytes());
         buf[14] = self.dtmf_group;
-        buf[15] = self.ani;
         buf[16] = self.tx_power;
         buf[17] = self.vfo_flags;
         buf[19] = self.step;
         buf[20..27].copy_from_slice(&self.offset_digits);
-        buf[27] = self.sp_mute;
         buf[28..32].copy_from_slice(&self.decoder_code.to_le_bytes());
         buf
     }
@@ -466,6 +462,16 @@ impl VfoMode {
 
     pub fn set_scramble_busy(&mut self, scramble: u8, busy_lock: bool) {
         self.decoder_code = scramble as u32 | (busy_lock as u32) << 8;
+    }
+
+    /// Receive mode, stored as a channel's (`Channel::mode_raw`).
+    pub fn mode_raw(&self) -> u8 {
+        (self.decoder_code >> 24) as u8
+    }
+
+    /// After `set_scramble_busy`, which clears it.
+    pub fn set_mode_raw(&mut self, v: u8) {
+        self.decoder_code = (self.decoder_code & 0x00FF_FFFF) | (v as u32) << 24;
     }
 
     pub fn wide_narrow(&self) -> bool {

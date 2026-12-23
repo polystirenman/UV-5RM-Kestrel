@@ -54,7 +54,7 @@ const BAR_RAW_MIN: u32 = 40; // -130 dBm
 const BAR_RAW_SPAN: u32 = 100; // up to -30 dBm
 
 const AM_LOW_HZ: u32 = 108_000_000;
-const AM_HIGH_HZ: u32 = 136_000_000;
+const AM_HIGH_HZ: u32 = 136_999_999;
 const RX_MIN_HZ: u32 = 16_000_000;
 const RX_MAX_HZ: u32 = 560_000_000;
 

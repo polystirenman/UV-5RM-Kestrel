@@ -214,7 +214,7 @@ def _mode(rec, freq):
     if kind == MODE_USB:
         return "USB"
     am = kind == MODE_AM or (kind != MODE_FM and
-                             108000000 <= freq < 136000000)
+                             108000000 <= freq < 137000000)
     return ("N" if rec[15] & NARROW else "") + ("AM" if am else "FM")
 
 

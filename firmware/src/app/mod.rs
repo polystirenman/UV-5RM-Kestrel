@@ -75,6 +75,9 @@ const DUAL_STANDBY_HOLD_TICKS: u16 = 10;
 /// its audio, or a transmission on it, ends, so the reply isn't missed.
 const DUAL_REPLY_HOLD_TICKS: u16 = 200;
 const TICKS_PER_SECOND: u16 = 100;
+/// The voltage step of a charger going in or out, in 12-bit readings of
+/// about 3 mV: some 36 mV. The backlight alone makes about 20.
+const CHARGER_STEP: u16 = 12;
 
 /// One-line notices on the standby screen (toasts): what just
 /// changed, shown for 3 s on the bottom row. The value shown is read from the
@@ -224,9 +227,8 @@ pub struct App<'a> {
     key_lock: bool,
     transmitting: bool,
     tx_prohibited: bool,
-    dual_standby: bool,
     dual_hold_ticks: u16,
-    tot_ticks: u16,
+    tot_ticks: u32,
 
     key_idle_ticks: u16,
     vox_det_dly: u8,
@@ -258,17 +260,14 @@ pub struct App<'a> {
     battery_cal: [u8; addr::DEV_BATT_LEN],
     battery_bars: u8,
     battery_samples: [u16; 4],
-    battery_sample_idx: u8,
     battery_tick: u8,
-    /// Samples (one per ~0.23 s) before charge detection starts again
-    /// (after TX, at power-up: the pack is still recovering; above 210 no
-    /// readings at all, the hold after TX); the lowest reading (the highest while charging);
-    /// how many samples in a row stood clearly above it, or while charging
-    /// 0x80 | the fill animation (one byte: the main frame is what an
-    /// oversized app part has left to share the stack with).
+    /// Samples (one per ~0.23 s) before the charger watch starts again
+    /// (after TX, a load, power-up; above 210 no readings at all, the hold
+    /// after TX); 0x80 while charging | samples in a row a charger step
+    /// away; and the reading that step is measured from, 0 none yet.
     batt_quiet: u8,
-    batt_low: u8,
     batt_rise: u8,
+    batt_ref: u16,
 
     rssi_raw: u8,
     /// `rssi_raw` with the per-band S-meter correction.
@@ -284,8 +283,6 @@ pub struct App<'a> {
     /// Per side: `up_secs + 1` when its squelch was last open; 0 never.
     heard_at: [u32; 2],
     mic_level: u8,
-
-    channel_display_mode: ChannelDisplayMode,
 
     power_save: bool,
     ps_asleep: bool,
@@ -311,7 +308,7 @@ impl<'a> App<'a> {
     #[allow(clippy::too_many_arguments)]
     #[inline(never)]
     pub fn new(
-        mut radio: Radio<'a>,
+        radio: Radio<'a>,
         chip_id: u16,
         keypad: Keypad<'a>,
         mut storage: Storage<'a>,
@@ -333,8 +330,6 @@ impl<'a> App<'a> {
                 freq_step: DEFAULT_STEP_INDEX,
                 rx_freq_hz: default_cfg.freq_hz,
                 tx_freq_hz: default_cfg.tx_freq_hz,
-                freq_dir: 0,
-                offset_hz: 0,
                 reversed: false,
                 rx_only: false,
                 ani_target: None,
@@ -342,18 +337,9 @@ impl<'a> App<'a> {
                 busy_lock: false,
                 cfg: default_cfg,
                 name: [0; 12],
-                vfo_backup: side::VfoBackup {
-                    rx_freq_hz: default_cfg.freq_hz,
-                    freq_dir: 0,
-                    offset_hz: 0,
-                    wide_band: default_cfg.wide_band,
-                    power: default_cfg.power,
-                    subaudio_tx: default_cfg.subaudio_tx,
-                    subaudio_rx: default_cfg.subaudio_rx,
-                    ani_target: None,
-                    scramble: 0,
-                    busy_lock: false,
-                },
+                vfo_backup: flash_map::VfoMode::from_bytes(
+                    &[0; addr::VFO_SIZE as usize],
+                ),
             };
         // Plain data: a bitwise copy, not a derived clone (1.5 KB).
         let mut sides = [unsafe { core::ptr::read(&side0) }, side0];
@@ -372,7 +358,7 @@ impl<'a> App<'a> {
             }
         }
 
-        // Restore each side's last active mode (VFO vs Channel) + modulation
+        // Restore each side's last active mode (VFO vs Channel)
         let saved_state = storage.load_channel_state();
         if let Some(state) = saved_state {
             for (half, s) in sides.iter_mut().enumerate() {
@@ -385,10 +371,6 @@ impl<'a> App<'a> {
                 if is_channel && !storage.is_channel_empty(num) {
                     let ch = storage.read_channel(num);
                     s.load_channel(num, &ch);
-                }
-                // Channels take their modulation from their band.
-                if s.vfo_chan == ChVfoMode::Vfo {
-                    s.cfg.modulation = modulation_from_raw(state[6 + half]);
                 }
             }
         }
@@ -405,14 +387,6 @@ impl<'a> App<'a> {
 
         let (chan_mode, range_lo_hz, range_hi_hz) = modes::restore(&settings, &mut storage);
         let band_label = modes::band_label(&mut storage, chan_mode).unwrap_or([0; modes::BAND_LABEL]);
-
-        radio.set_frequency(sides[0].cfg.freq_hz);
-        radio.set_tx_frequency(sides[0].cfg.tx_freq_hz);
-        radio.set_power(sides[0].cfg.power);
-        radio.set_subaudio_tx(sides[0].cfg.subaudio_tx);
-        radio.set_subaudio_rx(sides[0].cfg.subaudio_rx);
-        radio.set_modulation(sides[0].cfg.modulation);
-        radio.set_scramble_value(sides[0].scramble);
 
         let mut app = App {
             radio,
@@ -442,7 +416,6 @@ impl<'a> App<'a> {
             transmitting: false,
             tx_prohibited: false,
             flashlight,
-            dual_standby: settings.dual_standby,
             dual_hold_ticks: DUAL_STANDBY_HOLD_TICKS,
             tot_ticks: 0,
             key_idle_ticks: 0,
@@ -463,10 +436,9 @@ impl<'a> App<'a> {
             battery_cal,
             battery_bars: 4,
             battery_samples: [0; 4],
-            battery_sample_idx: 0,
             battery_tick: 0,
-            batt_quiet: 64,
-            batt_low: 0,
+            batt_quiet: 24,
+            batt_ref: 0,
             batt_rise: 0,
             rssi_raw: 0,
             rssi_cal: 0,
@@ -477,9 +449,6 @@ impl<'a> App<'a> {
             up_frac: 0,
             heard_at: [0; 2],
             mic_level: 0,
-            channel_display_mode: channel_display_mode_from_u8(
-                settings.channel_display_mode,
-            ),
             power_save: false,
             ps_asleep: false,
             ps_idle_ticks: POWER_SAVE_IDLE_TICKS,
@@ -512,9 +481,6 @@ impl<'a> App<'a> {
         self.radio
             .set_tx_allowed(BandLock::from_u8(s.band_lock).tx_ranges());
         self.set_dual_standby(syst, s.dual_standby);
-        self.set_channel_display_mode(channel_display_mode_from_u8(
-            s.channel_display_mode,
-        ));
     }
 
     // UTC wall clock
@@ -556,7 +522,7 @@ impl<'a> App<'a> {
     // dual standby
 #[inline(never)]
     pub fn set_dual_standby(&mut self, syst: &mut SYST, enabled: bool) {
-        self.dual_standby = enabled;
+        self.settings.dual_standby = enabled;
         self.dual_hold_ticks = DUAL_STANDBY_HOLD_TICKS;
 
         // force radio to watch current master side
@@ -580,7 +546,7 @@ impl<'a> App<'a> {
         } else {
             self.signal_held = false;
         }
-        if !self.dual_standby
+        if !self.settings.dual_standby
             || self.mode != Mode::Standby
             || self.transmitting
             || self.tone_find != 0
@@ -671,7 +637,7 @@ impl<'a> App<'a> {
             // to the other side. Only the cached config is pushed here,
             // the side we just woke up on already got its fair squelch
             // check during the awake window that's ending now.
-            if self.dual_standby {
+            if self.settings.dual_standby {
                 self.watching = 1 - self.watching;
                 self.push_watching_config();
             }
@@ -724,8 +690,9 @@ impl<'a> App<'a> {
 #[inline(never)]
     fn save_vfo(&mut self) {
         let mut buf = [0u8; 64];
-        for (half, s) in self.sides.iter().enumerate() {
-            buf[half * 32..(half + 1) * 32].copy_from_slice(&s.to_vfo_bytes());
+        for (half, s) in self.sides.iter_mut().enumerate() {
+            buf[half * 32..(half + 1) * 32]
+                .copy_from_slice(&s.vfo_record().to_bytes());
         }
         self.storage.save_vfo_raw(&buf);
     }
@@ -882,59 +849,72 @@ impl<'a> App<'a> {
     pub fn poll_battery(&mut self) {
         // One sample in 20 calls (~0.23 s): the four average over about a
         // second, so speaker current dips don't move the bars.
-        self.battery_tick = self.battery_tick.wrapping_add(1);
+        self.battery_tick = (self.battery_tick + 1) % 80;
         if self.battery_tick % 20 != 0 {
             return;
         }
         // The pack sags under the PA: no readings while transmitting and
         // for about 10 s after, so the bars don't drop on every over; and
-        // no charge detection for about a minute, as it recovers. One
+        // no charger watch for about a minute, as it recovers. One
         // counter: the first 45 of its 255 samples are the hold.
         if self.transmitting {
             self.batt_quiet = 255;
+            self.batt_ref = 0;
             return;
         }
         if self.batt_quiet > 210 {
             self.batt_quiet -= 1;
             return;
         }
-        let raw12 = self.radio.read_battery_raw();
-        self.battery_samples[self.battery_sample_idx as usize & 3] = raw12;
-        self.battery_sample_idx = (self.battery_sample_idx + 1) & 3;
-        let v = (self.battery_raw12_avg() >> 4) as u8;
-        self.battery_bars = self.bars_for(v);
+        self.battery_samples[self.battery_tick as usize / 20] =
+            self.radio.read_battery_raw();
+        let v = self.battery_raw12_avg();
+        self.battery_bars = self.bars_for((v >> 4) as u8);
 
-        // Charging: no charger pin is known, so it's read from the voltage:
-        // about 0.2 V over the lowest reading for ~20 s in a row. It ends
-        // when the reading falls back from its peak (charger out, or done).
+        // Charging: no charger pin is known, so it's read from the voltage.
+        // A sister radio's went up 65 mV within a second of the charger
+        // going in, and down as much when it came out; a battery on its own
+        // drifts far slower. The speaker, the flashlight and the apps load
+        // the pack too: no watch then, nor for some 3 s after.
         let charging = self.batt_rise >= 0x80;
-        if charging {
-            self.batt_rise = 0x80 | (self.batt_rise.wrapping_add(1) & 0x7F);
+        if self.radio.audio_is_open()
+            || self.flashlight.is_on()
+            || matches!(self.mode, Mode::External(_))
+        {
+            self.batt_quiet = self.batt_quiet.max(12);
+            if !charging {
+                self.batt_ref = 0;
+            }
         }
         if self.batt_quiet > 0 {
             self.batt_quiet -= 1;
-            self.batt_low = v;
-            if !charging {
-                self.batt_rise = 0;
-            }
-        } else if charging {
-            if v > self.batt_low {
-                self.batt_low = v;
-            } else if v + 3 < self.batt_low {
-                self.batt_rise = 0;
-                self.batt_low = v;
-            }
-        } else if v < self.batt_low {
-            self.batt_low = v;
-            self.batt_rise = 0;
-        } else if v >= self.batt_low + 4 {
+            self.batt_rise &= 0x80;
+            return;
+        }
+        if self.batt_ref == 0 {
+            self.batt_ref = v;
+        }
+        let (low, high) = if charging { (v, self.batt_ref) } else { (self.batt_ref, v) };
+        if high >= low + CHARGER_STEP {
             self.batt_rise += 1;
-            if self.batt_rise >= 90 {
-                self.batt_rise = 0x80;
-                self.batt_low = v;
+            // Six samples in a row, about 1.4 s.
+            if self.batt_rise & 0x7F == 6 {
+                self.batt_rise = !self.batt_rise & 0x80;
+                self.batt_ref = v;
             }
-        } else {
-            self.batt_rise = 0;
+            return;
+        }
+        self.batt_rise &= 0x80;
+        // What the next step is measured from: charging, the highest yet;
+        // else it follows the pack, up at most ~3 mV a second.
+        if v > self.batt_ref {
+            if charging {
+                self.batt_ref = v;
+            } else if self.battery_tick == 0 {
+                self.batt_ref += 1;
+            }
+        } else if v < self.batt_ref && !charging {
+            self.batt_ref -= 1;
         }
     }
 
@@ -942,7 +922,6 @@ impl<'a> App<'a> {
         for i in 0..4 {
             self.battery_samples[i] = self.radio.read_battery_raw();
         }
-        self.battery_sample_idx = 0;
         self.battery_bars = self.bars_for((self.battery_samples[3] >> 4) as u8);
     }
 
@@ -976,7 +955,7 @@ impl<'a> App<'a> {
     /// one bar about a second (as 0x80 | step, so the icon knows to colour it).
     pub fn battery_bars(&self) -> u8 {
         if self.batt_rise >= 0x80 {
-            0x80 | ((self.batt_rise & 0x7F) >> 2) % 5
+            0x80 | (self.up_secs % 5) as u8
         } else {
             self.battery_bars
         }
@@ -1048,7 +1027,8 @@ impl<'a> App<'a> {
 
     /// Ends the toast now (and so a squelch adjustment, which is saved).
     pub(super) fn end_toast(&mut self) {
-        self.poll_toast(TOAST_TICKS);
+        // Whatever is left: the squelch screen stays up three times longer.
+        self.poll_toast(u16::MAX);
     }
 
 #[inline(never)]
@@ -1135,8 +1115,7 @@ impl<'a> App<'a> {
             TOAST_VOX => st.vox_switch = !st.vox_switch,
             TOAST_ABR => st.backlight_time = lvl(st.backlight_time, up, 4),
             TOAST_TDR => {
-                st.dual_standby = !st.dual_standby;
-                let on = st.dual_standby;
+                let on = !st.dual_standby;
                 self.set_dual_standby(syst, on);
             }
             TOAST_MODE => self.toggle_modulation(syst),
@@ -1350,13 +1329,13 @@ impl<'a> App<'a> {
         scan::priority(self).checked_sub(1)
     }
     pub fn dual_standby_enabled(&self) -> bool {
-        self.dual_standby
+        self.settings.dual_standby
     }
     pub fn power_save_active(&self) -> bool {
         self.power_save
     }
     pub fn tx_elapsed_seconds(&self) -> u32 {
-        self.tot_ticks as u32 / TICKS_PER_SECOND as u32
+        self.tot_ticks / TICKS_PER_SECOND as u32
     }
     /// Seconds of transmit left before the time-out (None: TOT off).
     pub fn tx_time_left(&self) -> Option<u32> {
@@ -1373,10 +1352,7 @@ impl<'a> App<'a> {
         t[0] < t[1] && (self.battery_raw12_avg() >> 4) as u8 <= t[0]
     }
     pub fn channel_display_mode(&self) -> ChannelDisplayMode {
-        self.channel_display_mode
-    }
-    pub fn set_channel_display_mode(&mut self, mode: ChannelDisplayMode) {
-        self.channel_display_mode = mode;
+        channel_display_mode_from_u8(self.settings.channel_display_mode)
     }
 
     pub fn freq_input_len(&self) -> usize {
