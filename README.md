@@ -227,15 +227,14 @@ after flashing, check Settings → All channels → No TX.
 - `firmware/at32f421-pac`: peripheral access crate for the AT32F421, Apache-2.0, with its own
   `LICENSE`.
 
-## Donations
+## Buy me a coffee
 
-Kestrel is free and always will be. If it's useful to you and you'd like to support more work on
-it, donations are welcome by PayPal:
+Kestrel is free and always will be. If it made your radio more fun, you can buy me a coffee. It keeps the
+late-night flashing going!
 
-1. Open **[PayPal: Send money](https://www.paypal.com/myaccount/transfer/homepage/pay)** and log in.
-2. Send to `uvb76@icloud.com`.
+<a href="https://www.paypal.com/myaccount/transfer/homepage/pay"><img src="docs/coffee.svg" width="260" alt="Buy me a coffee"></a>
 
-Thank you!
+The button opens PayPal. Send your coffee to `uvb76@icloud.com`. Thank you, and 73!
 
 ## License
 
