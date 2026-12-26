@@ -1,9 +1,17 @@
 use super::overlay;
 use super::App;
 
-/// Every launcher slot is an overlay app now
-pub fn total_item_count() -> usize {
-    overlay::SLOT_COUNT as usize
+/// Shows the app list. It ends at the last installed app, so the empty
+/// slots after it don't show; counted here, as it only changes over the
+/// cable, which restarts the radio.
+#[inline(never)]
+pub fn open(app: &mut App) {
+    let mut n = overlay::SLOT_COUNT;
+    while n > 1 && !overlay::slot_valid(app, n - 1) {
+        n -= 1;
+    }
+    app.launcher_len = n;
+    app.mode = super::Mode::AppMenu;
 }
 
 pub fn label_at(app: &mut App, index: usize, w: &mut dyn crate::ui::Out) {

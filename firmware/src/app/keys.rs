@@ -308,21 +308,21 @@ fn long_function(app: &App, key: KeyId) -> u8 {
 }
 
 fn enter_app_menu(app: &mut App) {
-    app.mode = Mode::AppMenu;
+    launcher::open(app);
     app.input.clear();
 }
 
-/// How long a 1 in the app list waits for a second digit (10 ms ticks).
+/// How long a first digit in the app list waits for a second digit (10 ms ticks).
 const MENU_ONE_TICKS: u8 = 50;
 
 fn dispatch_app_menu(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
-    // Any key press ends a pending 1 (not the Release that follows it).
+    // Any key press ends a pending first digit (not the Release that follows it).
     let one = ev.kind == KeyEventKind::Single && core::mem::take(&mut app.menu_one) != 0;
     match ev.kind {
         KeyEventKind::Single | KeyEventKind::Repeat => match ev.key {
             KeyId::Up | KeyId::Down => {
                 let up = ev.key == KeyId::Up;
-                let len = launcher::total_item_count();
+                let len = app.launcher_item_count();
                 app.launcher_index = if up {
                     (app.launcher_index + len - 1) % len
                 } else {
@@ -339,19 +339,23 @@ fn dispatch_app_menu(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
                 app.mode = Mode::Standby;
                 app.reset_key_idle();
             }
-            // A row's number opens it: 1-9, 0 for 10, and 1 then 0-6 for
-            // 10-16 (so a 1 alone waits a moment, then opens app 1).
+            // A row's number opens it: 1-9, 0 for 10, two digits for 10-32.
+            // A 1, 2 or 3 waits a moment for the second digit if the list
+            // goes that far, then opens app 1, 2 or 3.
             k => {
                 if let Some(d) = digit_value(k) {
                     let d = d as usize;
                     if ev.kind != KeyEventKind::Single {
                         return;
                     }
-                    let index = if one && 9 + d < launcher::total_item_count() {
-                        9 + d
-                    } else if d == 1 && !one {
+                    let len = app.launcher_item_count();
+                    // The first digit is the row it picked.
+                    let two = app.launcher_index * 10 + 9 + d;
+                    let index = if one && two < len {
+                        two
+                    } else if d != 0 && d * 10 <= len && !one {
                         app.menu_one = MENU_ONE_TICKS;
-                        app.launcher_index = 0;
+                        app.launcher_index = d - 1;
                         return;
                     } else {
                         (d + 9) % 10

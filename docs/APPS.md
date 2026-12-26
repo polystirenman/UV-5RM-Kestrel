@@ -1,7 +1,7 @@
 # Apps
 
 Press **MENU** on the main screen for the app list, then the app's number: **1–9**, **0** for 10,
-and **1** then **1–6** for 11–16 (a **1** on its own opens Settings after a moment). Most apps show
+or two digits for 10–24 (a **1** or **2** on its own opens that app after a moment). Most apps show
 their keys on screen. **EXIT** goes back or leaves. Apps that keep settings save them on the radio between uses.
 
 This page is a summary. The [user manual](MANUAL.md#13-apps) covers every app screen and key.
@@ -190,3 +190,80 @@ with a bar to its strongest reading, a dot at its average, and blue where the sq
 Below: now, maximum, average and how much of the time the squelch was open. It starts on the
 main screen's frequency; **5** types another. **UP / DOWN** time per column, **MENU** pause,
 **1** audio, **0** clear.
+
+## 16. PMR446
+
+<img src="screenshots/pmr446.png" width="240" alt="PMR446">
+
+The 16 analogue PMR446 channels on one screen, with a bar for each channel's last level; it turns blue once
+somebody was heard there. It reads the tone of what it hears. Receive only: this radio isn't a PMR446 set, so PTT
+does nothing here.
+
+- **UP / DOWN** or **1–16** channel, **\*** scan
+- **MENU** the channel's tone, **#** takes the tone just heard, **0** squelch open
+
+## 17. CW trainer
+
+<img src="screenshots/cw-trainer.png" width="240" alt="CW trainer">
+
+Morse practice through the speaker; nothing is transmitted. **0** changes the mode: **Listen** plays a group of
+letters to write down, **Send** decodes your own keying, **Echo** plays a group and compares what you key back.
+
+- **PTT** is a straight key; **Side 1** (dots) and **Side 2** (dashes) are a paddle
+- **MENU** new group, **#** again, **\*** the answer
+- **1–5** pick a setting, **UP / DOWN** change it: speed, tone, gap, group length, how many characters
+
+## 18. Tone call
+
+<img src="screenshots/tone-call.png" width="240" alt="Tone call">
+
+Sends a selective call of up to eight tones (ZVEI-1, ZVEI-2, CCIR-1 or CCIR-2) on the channel in use. You store up
+to four; none is built in. **It transmits when you press MENU**, once each time. TX lock, the band lock and the
+airband block are respected.
+
+- **UP / DOWN** or **1–4** pick, **MENU** send, **#** edit, **PTT** talk
+- Editing: digits, **\*** the kind, **EXIT** delete, **MENU** save
+
+## 19. Calculator
+
+<img src="screenshots/calculator.png" width="240" alt="Calculator">
+
+\+ − × ÷ with the usual order (× and ÷ first), percent and square root, 12 digits, with the last three sums above.
+
+- **UP** +, **DOWN** −, **A/B** ×, **VM** ÷, **MENU** =
+- **\*** point, **#** sign, **BAND** percent, **Side 1** square root, **EXIT** deletes, then leaves
+
+## 20. Radio calc
+
+<img src="screenshots/radio-calc.png" width="240" alt="Radio calc">
+
+Works out while you type: antenna lengths for a frequency, watts and dBm, SWR from forward and reflected power, the
+radio horizon for two antenna heights, and free-space path loss. **UP / DOWN** choose the sum, **MENU** the next
+number, digits and **\*** (point) type it.
+
+## 21. Timer
+
+<img src="screenshots/timer.png" width="240" alt="Timer">
+
+A stopwatch with laps and a countdown that beeps at the end, once or again and again. **A/B** switches between
+them, **MENU** starts and stops, **\*** resets. Stopwatch: **#** lap. Countdown: digits set it, **UP / DOWN** a
+minute, **#** repeat. Both can run at once, but only while the app is open.
+
+## 22. Radio guide
+
+<img src="screenshots/radio-guide.png" width="240" alt="Radio guide">
+
+A pocket reference: Q codes, the spelling alphabet, Morse, signal reports, CW words, frequencies worth knowing
+(Europe), how to call for help, and this radio's hidden keys. **1–8** topic, **UP / DOWN** page.
+
+## 23. Snake
+
+<img src="screenshots/snake.png" width="240" alt="Snake">
+
+**2 4 6 8** (or **UP / DOWN**) steer, **MENU** starts and pauses, **A/B** the speed, **0** walls or none, **\***
+game sound or the radio. The best score of each kind of game is kept.
+
+---
+
+Calculator, Radio calc, Timer and Radio guide keep receiving on the main screen's frequency while they're open.
+Snake does too when its sound is off.

@@ -204,7 +204,9 @@ pub struct App<'a> {
     sides: [side::Side; 2],
     settings: flash_map::Settings,
     launcher_index: usize,
-    /// Ticks (10 ms) a 1 typed in the app list waits for a second digit.
+    /// How many rows the app list has, from `launcher::open`.
+    launcher_len: u8,
+    /// Ticks (10 ms) a first digit in the app list waits for the second.
     menu_one: u8,
     pound_fn: bool,
     edit_tile: u8,
@@ -397,6 +399,7 @@ impl<'a> App<'a> {
             sides,
             settings,
             launcher_index: 0,
+            launcher_len: 1,
             menu_one: 0,
             pound_fn: false,
             edit_tile: 0,
@@ -1146,14 +1149,16 @@ impl<'a> App<'a> {
         }
     }
 
-/// A 1 typed in the app list with no second digit in time opens app 1.
+    /// A 1, 2 or 3 typed in the app list with no second digit in time opens
+    /// that app: the row it picked.
     pub fn poll_menu_one(&mut self, syst: &mut SYST, ticks: u16) {
         if self.menu_one == 0 {
             return;
         }
         self.menu_one = (self.menu_one as u16).saturating_sub(ticks) as u8;
-        if self.menu_one == 0 && matches!(self.mode, Mode::AppMenu) && launcher::is_available_at(self, 0) {
-            overlay::enter(self, syst, 0);
+        let index = self.launcher_index;
+        if self.menu_one == 0 && matches!(self.mode, Mode::AppMenu) && launcher::is_available_at(self, index) {
+            overlay::enter(self, syst, index as u8);
         }
     }
 
@@ -1162,7 +1167,7 @@ impl<'a> App<'a> {
     }
 
     pub fn launcher_item_count(&self) -> usize {
-        launcher::total_item_count()
+        self.launcher_len as usize
     }
 
     pub fn launcher_label_at(

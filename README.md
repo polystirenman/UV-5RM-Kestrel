@@ -1,8 +1,8 @@
 # Kestrel: custom firmware for the Baofeng UV-5RM
 
 Open-source firmware written in Rust for the Baofeng UV-5RM (AT32F421 processor, BK4829 RF chip),
-plus sixteen add-on apps: a spectrum view, band sweep, scanner, satellite tracking, short text
-messages, a fox-hunt meter, a two-radio range check and more.
+plus 24 add-on apps: a spectrum view, band sweep, scanner, satellite tracking, short text messages,
+a fox-hunt meter, a two-radio range check, a Morse trainer, calculators and more, with room for 32.
 **[You can program the channels with CHIRP](#program-it-with-chirp)**, using Kestrel's own driver.
 
 It is built on [UV-5RM-Radio-Mod](https://github.com/jakegarrett13-afk/UV-5RM-Radio-Mod) by
@@ -90,8 +90,8 @@ This firmware fits only one hardware version. Radios that look the same can have
 
 ## Apps
 
-Press **MENU** on the main screen to open the app list, then the app's number: 1–9, 0 for 10, and
-1 then 1–6 for 11–16. Details and keys are in
+Press **MENU** on the main screen to open the app list, then the app's number: 1–9, 0 for 10, or
+two digits for 10–24. Details and keys are in
 [docs/APPS.md](docs/APPS.md) and, in full, in the [user manual](docs/MANUAL.md#13-apps).
 
 <table>
@@ -122,8 +122,18 @@ Press **MENU** on the main screen to open the app list, then the app's number: 1
 </tr>
 <tr>
 <td align="center"><img src="docs/screenshots/signal-chart.png" width="240" alt="Signal chart"><br>Signal chart</td>
-<td></td>
-<td></td>
+<td align="center"><img src="docs/screenshots/pmr446.png" width="240" alt="PMR446"><br>PMR446</td>
+<td align="center"><img src="docs/screenshots/cw-trainer.png" width="240" alt="CW trainer"><br>CW trainer</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/tone-call.png" width="240" alt="Tone call"><br>Tone call</td>
+<td align="center"><img src="docs/screenshots/calculator.png" width="240" alt="Calculator"><br>Calculator</td>
+<td align="center"><img src="docs/screenshots/radio-calc.png" width="240" alt="Radio calc"><br>Radio calc</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/timer.png" width="240" alt="Timer"><br>Timer</td>
+<td align="center"><img src="docs/screenshots/radio-guide.png" width="240" alt="Radio guide"><br>Radio guide</td>
+<td align="center"><img src="docs/screenshots/snake.png" width="240" alt="Snake"><br>Snake</td>
 </tr>
 </table>
 
@@ -145,9 +155,18 @@ Press **MENU** on the main screen to open the app list, then the app's number: 1
 | 13 | 1 4 | Activity log | Logs every signal on a range or your channels: time, frequency, strength, length |
 | 14 | 1 5 | Messages | Short texts to other radios on the VFO frequency, with delivery receipts |
 | 15 | 1 6 | Signal chart | Signal strength on one frequency over time, as a chart |
+| 16 | 1 7 | PMR446 | The 16 PMR446 channels on one screen: levels, scan, tones. Receive only |
+| 17 | 1 8 | CW trainer | Morse practice through the speaker: copy groups, key your own, or both |
+| 18 | 1 9 | Tone call | Sends five-tone selective calls (ZVEI, CCIR) you store yourself |
+| 19 | 2 0 | Calculator | + − × ÷, percent and square root, 12 digits |
+| 20 | 2 1 | Radio calc | Antenna lengths, watts and dBm, SWR, radio horizon, path loss |
+| 21 | 2 2 | Timer | A stopwatch with laps and a countdown, once or repeating |
+| 22 | 2 3 | Radio guide | Q codes, spelling alphabet, Morse, signal reports, useful frequencies, this radio's keys |
+| 23 | 2 4 | Snake | The game |
 
 **Settings always goes first** (slot 0): you need it to set up the radio, and **MENU**, **1** opens it. The web
-flasher installs it there by itself. The other apps can go in any order.
+flasher installs it there by itself. The other apps can go in any order. There are 32 places, so eight are free for apps
+of your own.
 
 ## Install
 

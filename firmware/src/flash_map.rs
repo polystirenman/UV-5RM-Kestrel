@@ -72,13 +72,24 @@ pub mod addr {
     /// 0x1B0000 to 0x1E8000 (once ACTIVITY LOG's, not installed since
     /// RANGE CHECK took its first sector).
     const MORE_SLOTS_ADDR: u32 = 0x1B_0000;
-    pub const OVERLAY_SLOT_COUNT: u8 = 16;
+    /// Slots 17 to 32, from 0x10000 to 0x90000: the factory firmware's
+    /// Chinese font, which nothing here reads. 0x90000 to 0xC0000 is blank
+    /// from the factory; the boot logo (`BOOT_LOGO_ADDR`) comes after it.
+    const LAST_SLOTS: u8 = 16;
+    const LAST_SLOTS_ADDR: u32 = 0x1_0000;
+    pub const OVERLAY_SLOT_COUNT: u8 = 32;
+    const _: () = assert!(
+        LAST_SLOTS_ADDR + (OVERLAY_SLOT_COUNT - LAST_SLOTS) as u32 * OVERLAY_SLOT_SIZE
+            <= BOOT_LOGO_ADDR
+    );
 
     pub const fn overlay_slot_addr(slot: u8) -> u32 {
         if slot < FIRST_SLOTS {
             OVERLAY_APP_ADDR + slot as u32 * OVERLAY_SLOT_SIZE
-        } else {
+        } else if slot < LAST_SLOTS {
             MORE_SLOTS_ADDR + (slot - FIRST_SLOTS) as u32 * OVERLAY_SLOT_SIZE
+        } else {
+            LAST_SLOTS_ADDR + (slot - LAST_SLOTS) as u32 * OVERLAY_SLOT_SIZE
         }
     }
 

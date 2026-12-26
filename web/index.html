@@ -161,7 +161,7 @@ summary { cursor: pointer; font-weight: 600; }
   <b>Simulated radio.</b> Nothing is sent to a real one.
   <label>Radio <select id="simMode">
     <option value="stock">on, stock firmware</option><option value="kestrel" selected>on, latest Kestrel</option>
-    <option value="kestrel9">on, Kestrel 1.0 (9 app slots)</option><option value="boot">in flash mode</option><option value="off">off</option></select></label>
+    <option value="kestrel16">on, Kestrel 1.1 (16 app slots)</option><option value="kestrel9">on, Kestrel 1.0 (9 app slots)</option><option value="boot">in flash mode</option><option value="off">off</option></select></label>
   <label>Fault <select id="simFault">
     <option value="">none</option><option value="noise">noisy cable</option><option value="pull">cable pulled out partway</option>
     <option value="off">radio dies partway</option><option value="hang">radio restarts partway</option></select></label>
@@ -275,6 +275,8 @@ summary { cursor: pointer; font-weight: 600; }
     <div class="row"><label><input type="checkbox" id="appKeep" checked> Keep the order of the apps on the radio</label></div>
     <p class="soft small"><b>Settings is always installed, first in the app list</b>, so <b>MENU</b>, then <b>1</b> opens it. You need it to
       set up the radio. If another app is first now, it moves to another place.</p>
+    <p class="soft small">Places 17 and up need Kestrel 2.0 or later. They're in the part of the memory chip where the factory firmware kept
+      its Chinese font, which Kestrel doesn't use. An app installed there overwrites that part of the font.</p>
     <div class="table"><table id="appTable"><thead><tr><th></th><th>App</th><th>On the radio</th><th>New file</th></tr></thead><tbody></tbody></table></div>
     <div class="row"><button id="appInstallBtn" class="main" disabled>Install apps</button></div>
   </div>
@@ -378,10 +380,10 @@ summary { cursor: pointer; font-weight: 600; }
 "use strict";
 // Release this page installs from GitHub. Update with each release (tag + release/SHA256SUMS).
 const RELEASE = {
-  tag: "v1.1.7",
+  tag: "v2.0",
   repo: "polystirenman/UV-5RM-Kestrel",
   sums: {
-    "firmware.BF": "3fbba53639563faaf8e5d37860ce0df94e0052cd773b19ab2ce1c88d9a147df8",
+    "firmware.BF": "43be980013fa0608353949c07d74c35501c170e7126ada91a5cbb83f6266d2e8",
     "apps/0-settings.app": "c0ed4f6d43abc06dc433b0db349b806ccb23f4ace8f28198f530bf254cb081d6",
     "apps/1-channels.app": "f1509de21be246d2e89758aaafaa6926c7053e8af5e5c2e4bb0b42c410a84b98",
     "apps/2-locator.app": "7c03092f98e6b79d9dd19e1b6c97f00200df34e2041cdb93463ca1c6fafabae6",
@@ -398,6 +400,14 @@ const RELEASE = {
     "apps/13-activity-log.app": "03b83cbdaa8e673ffee5ad3e638c35499ff11e2cf438b2d890cd9e8f7aa5f3b8",
     "apps/14-messages.app": "313400719fb6b26d0205ef2927ddd5079c452f8b42aa50e458598dc88b2dcb11",
     "apps/15-signal-chart.app": "52d1b4f9ac7cbdc9667e541b31b19b7657658bd5fc61f6f71bce82d6b3ec9157",
+    "apps/16-pmr446.app": "bd708594ef32b5b1cee69a39b57874db9cab0b10410279d120033099c337481d",
+    "apps/17-cw-trainer.app": "bd66bc6e3587991c942a2ba9e7da68a57123da6a06d20d63b3ac23f1373f310c",
+    "apps/18-tone-call.app": "57b64185f5270d5d843a71b75778c0e82e2b4e349ff4981fcb49538b8d1da50e",
+    "apps/19-calculator.app": "f6c9f53ccddaefad667f78a514cac18b26d8487d14165537a658b841b8594aa4",
+    "apps/20-radio-calc.app": "e5cec1021c0518b485ad256047a347cdf92b8f2f92f24e24c0c12c1d19ff4cc4",
+    "apps/21-timer.app": "abe64901632fd98381a4dc7577462e6494d84215e20c3516504df5e701657d10",
+    "apps/22-radio-guide.app": "4d9e8e062bc6e656a2ca88f9c09eaa2ef1a4c4b59aebf6e47f30c4032133cbe9",
+    "apps/23-snake.app": "4b14276a9f989c67a471f729d9871a9396ebbc0dc63c360df41f742227c0c0c0",
   },
 };
 const SIM = new URLSearchParams(location.search).has("sim");
@@ -564,8 +574,9 @@ const SETTINGS_ADDR = 0x9000, SETTINGS_BYTES = 168, VFO_ADDR = 0x8000, BRIGHTNES
 // The tuning step of side A and B in the VFO record: index + 1. Firmware up to v1.1.1 doesn't keep it and has 0.
 const STEP_AT = [19, 51], STEPS = ["2.5", "5", "6.25", "8.33", "10", "12.5", "20", "25", "50", "100"];
 const CH_RECORD = 32, CH_SLOTS = 1016, CH_SECTOR = 128;
-const SLOT_SIZE = 0x8000, SLOT_COUNT = 16, APP_CHUNK = 512;
-const slotAddr = s => s < 9 ? 0x14C000 + s * SLOT_SIZE : 0x1B0000 + (s - 9) * SLOT_SIZE;
+const SLOT_SIZE = 0x8000, SLOT_COUNT = 32, USUAL_SLOTS = 24, APP_CHUNK = 512;
+// Firmware 1.0 has 9 slots, up to v1.1.7 16. It refuses to write the others; reading them there finds no app.
+const slotAddr = s => s < 9 ? 0x14C000 + s * SLOT_SIZE : s < 16 ? 0x1B0000 + (s - 9) * SLOT_SIZE : 0x10000 + (s - 16) * SLOT_SIZE;
 const ERRCODES = { 1: "bad checksum", 2: "address not accepted", 3: "bad length" };
 const MAIN_SCREEN_HELP = `<ul><li>Turn the radio on and leave it at its main screen, not in a menu or an app.</li>
   <li>Push the cable all the way into the radio.</li><li>Still nothing? Turn the radio off and on, then try again.</li></ul>`;
@@ -1409,7 +1420,8 @@ function flash(f) {
 // ---------------------------------------------------------------------------------------------
 // Apps
 const APP_LABELS = ["Settings", "Channels", "Locator", "Spectrum", "Band sweep", "Range check", "Satellite", "Scanner", "FM radio",
-  "Freq copy", "Fox hunt", "Repeater finder", "Band scan", "Activity log", "Messages", "Signal chart"];
+  "Freq copy", "Fox hunt", "Repeater finder", "Band scan", "Activity log", "Messages", "Signal chart",
+  "PMR446", "CW trainer", "Tone call", "Calculator", "Radio calc", "Timer", "Radio guide", "Snake"];
 let newApps = new Array(SLOT_COUNT).fill(null); // {name, file, data, release}
 let onRadio = new Array(SLOT_COUNT).fill(undefined); // undefined: not read; null: empty; else {name, same}
 const selected = new Set();
@@ -1446,8 +1458,9 @@ $("appFetchBtn").onclick = async () => {
 const settingsDone = () => !newApps[0] || !!(onRadio[0] && onRadio[0].same); // Settings isn't a choice: it's installed unless the radio is known to have it
 function renderApps() {
   if (!settingsDone()) selected.add(0);
-  $("appTable").tBodies[0].innerHTML = APP_LABELS.map((label, s) => {
-    const a = newApps[s], r = onRadio[s];
+  $("appTable").tBodies[0].innerHTML = newApps.map((a, s) => {
+    const r = onRadio[s], label = APP_LABELS[s] || "Empty";
+    if (s >= USUAL_SLOTS && !a && !r) return ""; // the places after the release's own show only when something is there
     return `<tr><td><input type="checkbox" data-slot="${s}" aria-label="Install ${esc(a ? a.name : label)}" ${a && s ? "" : "disabled"} ${selected.has(s) ? "checked" : ""}></td>
       <td class="num">${s + 1}. ${esc(a ? a.name : r ? r.name : label)}${s ? "" : ' <span class="soft">always first</span>'}</td>
       <td>${r === undefined ? '<span class="soft">not read</span>' : r === null ? '<span class="soft">Empty</span>' : r.failed ? '<span class="wrong">not installed</span>' : r.same ? '<span class="good">up to date</span>' : a && r.same === false ? `<span class="careful">${r.name === a.name ? "different version" : esc(r.name) + ", another app"}</span>` : esc(r.name)}</td>
@@ -1494,7 +1507,7 @@ async function settle1(c, st) {
         if (at > 0) { want.add(at); text += ` ${esc(now)} moved to place ${at + 1}.`; }
         else {
           const { dest } = settingsFirst(names, newApps.map((a, s) => !!a && want.has(s))), data = await readApp(c, 0);
-          if (data && dest > 0) { carry = dest; app = { name: now, file: "from the radio", data, home: dest, release: false }; text += ` ${esc(now)} moved to place ${dest + 1}.`; }
+          if (data && dest > 0 && !st.replace) { carry = dest; app = { name: now, file: "from the radio", data, home: dest, release: false }; text += ` ${esc(now)} moved to place ${dest + 1}.`; }
           else if (data && !st.replace) throw noRoom(now, "Every place in the app list is taken or needed for the apps you selected.");
           else text += data ? ` It replaced ${esc(now)}.` : ` It replaced ${esc(now)}, which was damaged or made for another firmware.`;
         }
@@ -1535,7 +1548,7 @@ function install(st = newInstall(selected)) {
   const run = newRun();
   return job("Installing apps", {
     keep: "Leave the radio on and the cable in. It shows PROGRAMMING until it's done.",
-    fail: e => e.keeps ? { title: e.message, body: `<p>${e.why} Settings has to be first, and ${esc(e.keeps)} is there now.</p><p>${esc(e.keeps)} is still on the radio. To keep it, select fewer apps, or flash Kestrel 1.1 or later if the radio has an older one. Or let Settings replace it.</p>`,
+    fail: e => e.keeps ? { title: e.message, body: `<p>${e.why} Settings has to be first, and ${esc(e.keeps)} is there now.</p><p>${esc(e.keeps)} is still on the radio. To keep it, select fewer apps, or flash the newest Kestrel, which has more places. Or let Settings replace it.</p>`,
       buttons: [[`Replace ${e.keeps}`, () => { closeJob(); install(newInstall(selected, true)); }]] }
       : { title: "Installing stopped partway", body: `<p>${esc(e.message)}</p><p>${(run.count || st.left.size) - st.left.size} of ${run.count || st.left.size} installed.${st.left.size ? ` Still to do: ${[...st.left.values()].map(a => esc(a.name)).join(", ")}.` : ""}</p><p>The radio works as usual. An unfinished app shows as Empty until you install it.</p>${e.help}`,
         buttons: [["Install the rest", () => { closeJob(); install(st.settled ? st : newInstall(selected)); }, true]] },
@@ -1545,7 +1558,7 @@ function install(st = newInstall(selected)) {
     if (n && !bad.length && !noSlot.length) stepDone("apps");
     return { title: bad.length ? `${plural(bad.length, "app")} couldn't be installed` : noSlot.length && !n ? "This firmware has no slots for these apps" : `${plural(n, "app")} installed`,
       body: (n ? `<p>${plural(n, "app")} written, read back and checked. The radio is restarting.</p>${bad.includes("Settings") ? "" : st.text}${orderText(st.moved)}` : "") +
-        (noSlot.length ? `<p>Skipped: ${noSlot.map(esc).join(", ")}. The radio's firmware has only 9 app slots. Flash Kestrel 1.1 or later, then install them.</p>` : "") +
+        (noSlot.length ? `<p>Skipped: ${noSlot.map(esc).join(", ")}. The radio's firmware has fewer places for apps. Flash the newest Kestrel, then install them.</p>` : "") +
         (bad.length ? `<p>These read back wrong three times, so their slots were cleared: ${bad.map(esc).join(", ")}. Check the cable and try them again.</p>` : ""),
       buttons: noSlot.length ? [["Go to firmware", () => { closeJob(); go("firmware"); }, true]] : [] };
   });
@@ -1894,7 +1907,7 @@ class SimRadio {
       else if (cmd === 0x57 && chan && data.length === 32) { this.writeChannel(addr, data); send(cmd); }
       else if (cmd === 0x57 && addr === 0x8000 && data.length === 64) { this.vfo = data.slice(); send(cmd); }
       else if (cmd === 0x57 && addr === 0x9000 && data.length === SETTINGS_BYTES) { this.settings = data.slice(); send(cmd); }
-      else if (cmd === 0x41) { if (addr >= (this.mode === "kestrel9" ? 9 : 16)) { err(2); continue; } this.nor.fill(0xFF, slotAddr(addr), slotAddr(addr) + SLOT_SIZE); this.slot = addr; send(cmd); }
+      else if (cmd === 0x41) { if (addr >= (this.mode === "kestrel9" ? 9 : this.mode === "kestrel16" ? 16 : SLOT_COUNT)) { err(2); continue; } this.nor.fill(0xFF, slotAddr(addr), slotAddr(addr) + SLOT_SIZE); this.slot = addr; send(cmd); }
       else if (cmd === 0x61 && this.slot !== null && addr % 512 === 0 && data.length === 512) { const at = slotAddr(this.slot) + addr; data.forEach((b, i) => { this.nor[at + i] &= b; }); send(cmd); }
       else if (cmd === 0x44) send(cmd, this.nor.slice(addr * 64, addr * 64 + 64));
       else if (cmd === 0x45) { send(cmd); this.restart(); return; }

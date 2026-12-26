@@ -4,6 +4,7 @@
   cps_tool.py COM3 app SLOT FILE.app [...] install apps into slots, verifying each one
   cps_tool.py COM3 brightness 0..3         screen brightness 100/50/25/10 %; 0 also undoes
                                            a dimmed setting that leaves the screen dark
+  cps_tool.py COM3 dump START SIZE FILE    save a part of the memory chip (hex numbers); only reads
 """
 import struct, sys, time
 import serial
@@ -14,8 +15,12 @@ SETTINGS_ADDR, SETTINGS_BYTES, BRIGHTNESS_AT = 0x9000, 168, 55
 READ_LOGO, WRITE_LOGO, END, APP_ERASE, APP_WRITE, READ_RAW, ERR = 0x4C, 0x6C, 0x45, 0x41, 0x61, 0x44, 0xEE
 HANDSHAKE = b"PROGRAMBF-5RH"
 CHUNK, LOGO_SIZE, FRAME_TIMEOUT, ERASE_TIMEOUT = 512, 160 * 128 * 2, 2.0, 20.0
-SLOT_SIZE, SLOT_COUNT = 32 * 1024, 16  # 9 before the 2026-12-20 firmware
-SLOT_BASE, SLOT_BASE_HI = 0x14_C000, 0x1B_0000  # slots 0-8, slots 9-15
+SLOT_SIZE, SLOT_COUNT = 32 * 1024, 32  # the radio refuses slots its firmware doesn't have: 16 up to v1.1.7, 9 up to v1.0
+
+
+def slot_addr(slot):
+    first, base = (0, 0x14_C000) if slot < 9 else (9, 0x1B_0000) if slot < 16 else (16, 0x1_0000)
+    return base + (slot - first) * SLOT_SIZE
 
 
 def crc16(data):
@@ -108,13 +113,22 @@ def do_app(cps, slot, path):
     for off in range(0, len(padded), CHUNK):
         cps.send(APP_WRITE, off, padded[off:off + CHUNK])
     # Read it back from the memory chip, 64 bytes at a time.
-    base = SLOT_BASE + slot * SLOT_SIZE if slot < 9 else SLOT_BASE_HI + (slot - 9) * SLOT_SIZE
-    back = bytearray()
+    base, back = slot_addr(slot), bytearray()
     while len(back) < len(data):
         back += cps.send(READ_RAW, (base + len(back)) // 64)[2]
     if bytes(back[:len(data)]) != data:
         raise SystemExit(f"slot {slot}: APP VERIFY FAILED")
     print(f"slot {slot}: {path.rsplit('/', 1)[-1]} {len(data)} bytes written and verified")
+
+
+def do_dump(cps, start, size, path):
+    assert start % 64 == 0 and size > 0 and start + size <= 0x20_0000, (start, size)
+    back = bytearray()
+    while len(back) < size:
+        back += cps.send(READ_RAW, (start + len(back)) // 64)[2]
+    with open(path, "xb") as f:  # never over an older backup
+        f.write(back[:size])
+    print(f"{size} bytes from {start:#x} saved to {path}")
 
 
 def do_brightness(cps, level):
@@ -137,6 +151,8 @@ def main():
         rest = sys.argv[3:]
         for slot, path in zip(rest[0::2], rest[1::2]):
             do_app(cps, int(slot), path)
+    elif what == "dump":
+        do_dump(cps, int(sys.argv[3], 16), int(sys.argv[4], 16), sys.argv[5])
     elif what == "brightness":
         do_brightness(cps, int(sys.argv[3]))
     else:

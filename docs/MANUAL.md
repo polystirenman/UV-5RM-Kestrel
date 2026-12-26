@@ -1,7 +1,7 @@
 # Kestrel user manual
 
-For Kestrel v1.1.7 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
-the main screen, the keys, scanning, every setting and all sixteen apps. To install the
+For Kestrel v2.0 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+the main screen, the keys, scanning, every setting and all 24 apps. To install the
 firmware, use the [web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/) in your browser, or the Python tools
 in [INSTALL.md](INSTALL.md).
 
@@ -585,8 +585,8 @@ own position; a few kilometres off makes no difference to satellite passes.
 ## 13. Apps
 
 Press **MENU** on the main screen for the app list. **UP / DOWN** and **MENU**, or the app's
-number, open one: **1–9**, **0** for 10, and **1** then **0–6** for 10–16 (press the second digit
-within half a second; a **1** on its own opens Settings after that). **EXIT** goes back, from inside an app too; apps show their keys on the bottom
+number, open one: **1–9**, **0** for 10, or two digits for 10 and up (press the second digit
+within half a second; a **1** or **2** on its own opens that app after that). **EXIT** goes back, from inside an app too; apps show their keys on the bottom
 line. Apps that keep settings save them between uses.
 
 <img src="screenshots/app-list.png" width="240" alt="App list">
@@ -609,10 +609,19 @@ line. Apps that keep settings save them between uses.
 | 14 | [Activity log](#activity-log) | Recording every signal heard |
 | 15 | [Messages](#messages-app) | Short texts between radios |
 | 16 | [Signal chart](#signal-chart) | One frequency's signal over time |
+| 17 | [PMR446](#pmr446) | Listening on the 16 PMR446 channels |
+| 18 | [CW trainer](#cw-trainer) | Morse practice |
+| 19 | [Tone call](#tone-call) | Five-tone selective calls |
+| 20 | [Calculator](#calculator) | Everyday sums |
+| 21 | [Radio calc](#radio-calc) | Antennas, power, SWR, range |
+| 22 | [Timer](#timer) | Stopwatch and countdown |
+| 23 | [Radio guide](#radio-guide) | Q codes, Morse, frequencies and more |
+| 24 | [Snake](#snake) | A game |
 
 The number in the list is one more than the app's install slot (Settings is slot 0). Apps work in any slot
 and keep their data when moved. **Settings** belongs first in the list (slot 0), so **MENU**, **1** always
-opens it. The web flasher puts it there by itself.
+opens it. The web flasher puts it there by itself. The radio has room for 32 apps; the list ends at the last one
+installed.
 
 ### Channels
 
@@ -1040,6 +1049,150 @@ the squelch opened. Below: now, maximum, average, and how much of the time the s
 
 The time per column and audio setting are kept.
 
+### PMR446
+
+<img src="screenshots/pmr446.png" width="240" alt="PMR446">
+
+The 16 analogue PMR446 channels on one screen, always narrow. Each has a bar with the level it had last; the bar
+turns blue once somebody was heard on it. `Heard` is the CTCSS tone or DCS code of the last signal, with the number
+PMR446 radios call it by (`08 88.5`).
+
+| Key | Does |
+|---|---|
+| UP / DOWN, 1–16 | Channel |
+| \* | Scan all 16; it stays on a signal and goes on 3 seconds after it ends. \* or EXIT ends the scan |
+| UP / DOWN while scanning | Leave this channel |
+| MENU | Tone squelch of this channel: UP / DOWN choose, 0 off, MENU done |
+| # | Use the tone just heard as this channel's tone squelch |
+| 0 | Squelch open / normal |
+| EXIT | Leave |
+
+It never transmits: a PMR446 radio needs a fixed antenna and at most 0.5 W, so this radio isn't one. The channel and
+the tones are kept.
+
+### CW trainer
+
+<img src="screenshots/cw-trainer.png" width="240" alt="CW trainer">
+
+Morse practice through the speaker. Nothing is transmitted. **0** goes to the next mode:
+
+- **Listen:** **MENU** plays a group of random characters. Write it down, then **\*** shows it. **#** plays it again.
+- **Send:** key what you like; it's heard, decoded and shown with your speed. **MENU** clears it.
+- **Echo:** a group is played, you key it back, and right and wrong characters turn green and red, with the score.
+
+**Keys:** **PTT** is a straight key. **Side 1** (dots) and **Side 2** (dashes) are a paddle; both together alternate.
+
+**1**–**5** pick a setting and **UP / DOWN** change it:
+
+| | Setting | Range |
+|---|---|---|
+| 1 | Speed | 5–40 words a minute |
+| 2 | Tone | 400–1000 Hz |
+| 3 | Gap between letters | x1 to x4 |
+| 4 | Characters in a group | 1–8 |
+| 5 | Characters to learn | 2–40, in the usual Koch order |
+
+The mode and settings are kept. **EXIT** stops the playing, then leaves. You don't hear the radio while the app is open.
+
+### Tone call
+
+<img src="screenshots/tone-call.png" width="240" alt="Tone call">
+
+Sends a selective call: a row of tones, one per digit, that opens a radio set to that number. **It transmits**, once
+for each press of **MENU**, on the channel or VFO in use with its shift, power and tone: 0.3 seconds of carrier, then
+the tones.
+
+| Key | Does |
+|---|---|
+| UP / DOWN, 1–4 | Pick a call |
+| MENU | Send it (an empty one opens for filling in) |
+| # | Edit it |
+| PTT | Talk |
+| EXIT | Leave |
+
+**Editing:** digits (up to 8), **\*** ZVEI-1 / ZVEI-2 / CCIR-1 / CCIR-2, **EXIT** deletes a digit, **MENU** saves. A
+digit the same as the one before is sent as the standard's repeat tone.
+
+A channel with TX lock on isn't transmitted on, nor is anything the band lock or No TX forbids. After a call the app
+listens on the channel with its tone squelch off, so you hear any answer.
+
+### Calculator
+
+<img src="screenshots/calculator.png" width="240" alt="Calculator">
+
+12 digits, × and ÷ before + and −. The last three sums stay above. The radio goes on receiving.
+
+| Key | | Key | |
+|---|---|---|---|
+| UP | + | \* | Decimal point |
+| DOWN | − | # | Sign |
+| A/B | × | BAND | Percent (200 + 10 % = 220) |
+| VM | ÷ | Side 1 | Square root |
+| MENU | = | EXIT | Delete, then clear, then leave (hold: leave) |
+
+After **=** the result is the next sum's first number.
+
+### Radio calc
+
+<img src="screenshots/radio-calc.png" width="240" alt="Radio calc">
+
+Sums for the hobby, worked out while you type. The radio goes on receiving.
+
+| Page | You give | You get |
+|---|---|---|
+| Antenna | Frequency | Wavelength, 1/4 whip, 1/2 dipole, 5/8 whip, full loop. The antennas are 5 % shorter than the wave in free space |
+| Power | Watts, or dBm | The other one, and the voltage at 50 ohm |
+| SWR | Forward and reflected watts | SWR, how much comes back, return loss |
+| Horizon | The height of two antennas | How far they reach over flat ground |
+| Path loss | Frequency, distance, power | Loss in free space and the level received |
+
+**UP / DOWN** page, **MENU** next number, digits and **\*** (point) type it, **#** changes the sign of a dBm value,
+**EXIT** deletes, then leaves. Frequencies are in MHz here. It starts with the main screen's frequency.
+
+### Timer
+
+<img src="screenshots/timer.png" width="240" alt="Timer">
+
+A stopwatch and a countdown; **A/B** goes from one to the other, and both can run at once. The radio goes on
+receiving, except while it beeps.
+
+| Key | Stopwatch | Countdown |
+|---|---|---|
+| MENU | Start / stop | Start / stop |
+| \* | Back to zero (stopped) | Back to the time set (stopped) |
+| # | Lap | Repeat on / off |
+| 0–9 | | Set the time: hours, minutes, seconds, from the right (`130` = 1 min 30 s) |
+| UP / DOWN | | A minute more / less |
+
+At the end the countdown beeps for a minute; any key stops it. With repeat on, it beeps for 3 seconds and starts again,
+for example as a reminder to give your callsign. **EXIT** leaves; while something runs, hold it. Leaving ends the
+timing. The countdown's time and repeat are kept.
+
+### Radio guide
+
+<img src="screenshots/radio-guide.png" width="240" alt="Radio guide">
+
+A pocket reference on eight topics: Q codes, the spelling alphabet, Morse, signal reports, CW words, frequencies worth
+knowing (Europe), how to call for help, and this radio's hidden keys. **1**–**8** pick a topic, **MENU** the next one,
+**UP / DOWN** a page, **EXIT** leaves. The radio goes on receiving.
+
+### Snake
+
+<img src="screenshots/snake.png" width="240" alt="Snake">
+
+Eat, grow, and don't bite yourself.
+
+| Key | Does |
+|---|---|
+| 2 4 6 8, or UP / DOWN | Steer |
+| MENU | Start, pause, go on; a new game after one ends |
+| A/B | Speed: slow, normal, fast (between games) |
+| 0 | With or without walls (between games) |
+| \* | Game sound, or the radio instead |
+| EXIT | Pause, then leave |
+
+The best score is kept for each speed, with and without walls.
+
 ## 14. Working with a computer
 
 The radio talks to a computer through a Baofeng programming cable. The
@@ -1116,6 +1269,6 @@ your country's rules.
 
 ### Memory
 
-- 1000 channels, 16 app slots, two VFOs and 29 FM memories.
+- 1000 channels, 32 app slots, two VFOs and 29 FM memories.
 - Settings, channels, apps and satellite data live in the radio's memory chip, so flashing new
   firmware keeps them.

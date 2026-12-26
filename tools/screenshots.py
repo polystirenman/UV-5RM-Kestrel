@@ -3,7 +3,7 @@ the emulator (screen_emu.py) and saves each screen as a PNG.
 
   screenshots.py FIRMWARE.BF APPS_DIR OUT_DIR [SATS.txt [SCENE ...]]
 
-APPS_DIR holds 0-settings.app ... 15-signal-chart.app. SATS.txt is a satellite
+APPS_DIR holds 0-settings.app ... 23-snake.app. SATS.txt is a satellite
 list (firmware/tools/satpack/sats.txt format); without it the Satellite
 screens are skipped. Building its table needs Rust (cargo). SCENE names
 (main_single, spectrum, ...) take only those; `readme` and `manual` take the
@@ -27,7 +27,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SLOTS = {"settings": 0, "channels": 1, "locator": 2, "spectrum": 3, "bandsweep": 4,
          "rangecheck": 5, "satellite": 6, "scanner": 7, "fm": 8, "freqcopy": 9,
          "foxhunt": 10, "rptfind": 11, "bandscan": 12, "actlog": 13, "messages": 14,
-         "sigchart": 15}
+         "sigchart": 15, "pmr446": 16, "cwtrain": 17, "tonecall": 18, "calc": 19,
+         "radiocalc": 20, "timer": 21, "guide": 22, "snake": 23}
 
 # Demo channels: (name, MHz, duplex, offset MHz, tone Hz, mode)
 CHANNELS = [
@@ -431,6 +432,84 @@ class Scenes:
         r.press("DOWN", after_ms=300)         # 0.5 s per column
         r.run_ms(45000)
 
+    # --- apps 17-24 ---------------------------------------------------------
+
+    def pmr446(self, r):
+        # Channel 8 with an 88.5 Hz tone.
+        read = r.rf.read
+        r.rf.read = lambda a: (0x8000 if a == 0x69 else
+                               (1803 if r.rf.signals else 0x8000) if a == 0x68 else read(a))
+        self.open_app(r, "pmr446")
+        for ch, dbm in ((3, -96), (12, -104), (8, -80)):
+            r.press("*", after_ms=100)        # scan, then stop there
+            r.rf.signals = [(446_006_250 + 12_500 * (ch - 1), 3_000, dbm)]
+            r.run_ms(3500)
+            r.press("*", after_ms=200)
+        r.run_ms(2000)
+
+    def cw_trainer(self, r):
+        self.open_app(r, "cwtrain")
+        r.press("MENU", after_ms=9000)        # a group
+        r.press("*", after_ms=500)            # what it was
+
+    def tone_call(self, r):
+        self.open_app(r, "tonecall")
+        r.press("MENU", after_ms=400)         # fill in call 1
+        r.keys("12345", after_ms=150)
+        r.press("MENU", after_ms=400)
+        r.press("DOWN", after_ms=200)
+        r.press("MENU", after_ms=400)         # call 2, CCIR-1
+        r.press("*", after_ms=150)
+        r.press("*", after_ms=150)
+        r.keys("10020", after_ms=150)
+        r.press("MENU", after_ms=3500)
+
+    def calculator(self, r):
+        self.open_app(r, "calc")
+        for key in ("1", "2", "*", "5", "UP", "7", "*", "5", "AB", "2", "MENU",
+                    "2", "0", "0", "UP", "1", "0", "BAND", "MENU",
+                    "3", "0", "0", "VM", "1", "4", "5", "*", "5"):
+            r.press(key, after_ms=150)
+
+    def radio_calc(self, r):
+        self.open_app(r, "radiocalc")
+
+    def timer(self, r):
+        self.open_app(r, "timer")
+        r.press("MENU", after_ms=62000)
+        r.press("#", after_ms=9000)
+        r.press("#", after_ms=4000)
+
+    def radio_guide(self, r):
+        self.open_app(r, "guide")
+
+    def snake(self, r):
+        self.open_app(r, "snake")
+        r.press("MENU", after_ms=20)
+
+        def cells(colour):                    # 26 x 16 of them, 6 pixels each
+            return [c for c in range(416)
+                    if r.lcd.fb[(15 + c // 26 * 6) * 160 + 4 + c % 26 * 6] == colour]
+
+        way, eaten, last = 0, 0, None         # 0 right, 1 down, 2 left, 3 up
+        for _ in range(1500):
+            head, food, body = cells(0xFFFF), cells(0xF8A0), cells(0x05A0)
+            if len(head) == len(food) == 1:
+                eaten += last not in (None, food[0])
+                last = food[0]
+                if eaten == 8:
+                    break
+                (y, x), (v, u) = divmod(head[0], 26), divmod(food[0], 26)
+                free = [d for d, a, b in ((0, x + 1, y), (1, x, y + 1), (2, x - 1, y), (3, x, y - 1))
+                        if 0 <= a < 26 and 0 <= b < 16 and b * 26 + a not in body and d != (way + 2) % 4]
+                want = [d for d, w in ((0, u > x), (2, u < x), (1, v > y), (3, v < y)) if w and d in free]
+                turn = (want + [way] * (way in free) + free + [way])[0]
+                if turn != way:
+                    way = turn
+                    r.press("6842"[way], ms=40, after_ms=20)
+            r.run_ms(20)
+        r.press("MENU", after_ms=200)         # pause: the picture needs a still screen
+
     def fm_list(self, r):
         self.open_app(r, "fm")
         r.hold("MENU", after_ms=3000)        # auto store
@@ -446,7 +525,8 @@ class Scenes:
               "bandsweep_setup", "bandsweep_hits", "rangecheck_graph", "rangecheck_stats",
               "rangecheck_setup", "satellite_utc", "scanner_setup", "scanner_hits", "fm_list"]
     APPS = ["freq_copy", "fox_hunt", "repeater_finder", "band_scan", "activity_log",
-            "messages", "signal_chart"]
+            "messages", "signal_chart", "pmr446", "cw_trainer", "tone_call", "calculator",
+            "radio_calc", "timer", "radio_guide", "snake"]
     ALL = README + MANUAL + APPS
 
 

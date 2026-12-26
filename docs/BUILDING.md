@@ -45,6 +45,14 @@ python3 tools/check_app.py apps/bandscan -o band-scan.app --name "Band scan"
 python3 tools/check_app.py apps/actlog apps/actlogview -o activity-log.app --name "Activity log"
 python3 tools/check_app.py apps/messages/start apps/messages/inbox -o messages.app --name Messages
 python3 tools/check_app.py apps/sigchart -o signal-chart.app --name "Signal chart"
+python3 tools/check_app.py apps/pmr446 -o pmr446.app --name PMR446
+python3 tools/check_app.py apps/cwtrain -o cw-trainer.app --name "CW trainer"
+python3 tools/check_app.py apps/tonecall -o tone-call.app --name "Tone call"
+python3 tools/check_app.py apps/calc -o calculator.app --name Calculator
+python3 tools/check_app.py apps/radiocalc -o radio-calc.app --name "Radio calc"
+python3 tools/check_app.py apps/timer -o timer.app --name Timer
+python3 tools/check_app.py apps/guide -o radio-guide.app --name "Radio guide"
+python3 tools/check_app.py apps/snake -o snake.app --name Snake
 ```
 
 The first part listed is the one that starts. Install with `tools/cps_tool.py` (see
@@ -67,7 +75,7 @@ python3 tools/screenshots.py release/firmware.BF release/apps docs/screenshots \
 ```
 
 It takes about ten minutes. After the satellite list, `readme` takes only the README's pictures,
-`manual` only the user manual's, `apps` only those of apps 10–16, and scene names (`main_single`, `spectrum`, ...) only those. The
+`manual` only the user manual's, `apps` only those of apps 10–24, and scene names (`main_single`, `spectrum`, ...) only those. The
 satellite screens need Rust to build the satellite table; leave the list out to skip them.
 
 ## Rules the code keeps to
@@ -76,14 +84,14 @@ satellite screens need Rust to build the satellite table; leave the list out to 
   both sides check, so any change to it means rebuilding every app.
 - `firmware/memory.x` keeps the firmware at 60 KB; the bootloader and calibration sit around it.
 - Apps don't use `core::fmt`: it doesn't fit. The processor has no FPU, so floating point and
-  64-bit division are slow and large; only Locator and Satellite's prediction use floats.
+  64-bit division are slow and large; only Locator, Satellite's prediction and Radio calc use floats.
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `firmware/src` | The firmware: drivers (`drivers/`), radio control (`device/`), main screen (`ui/`), keys and modes (`app/`) |
-| `firmware/apps` | The sixteen apps |
+| `firmware/apps` | The 24 apps. `kit.rs` and `shown.rs` are code the newer ones share |
 | `firmware/abi` | The firmware ↔ app interface |
 | `firmware/sgp4mini` | Small SGP4 orbit propagator used by Satellite and `satpack` |
 | `firmware/tools` | App packing and the satellite table tools |

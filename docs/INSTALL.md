@@ -19,7 +19,7 @@ The rest of this guide does the same with the Python tools.
 - This repository, from the [latest release](https://github.com/polystirenman/UV-5RM-Kestrel/releases/latest):
   download **Source code (zip)** and unzip it. It has the tools (`tools/`) and the release files
   (`release/`) together. Use a fresh copy for each update: the tools change with the firmware,
-  and an older `tools/cps_tool.py` can't install apps 10–16.
+  and an older `tools/cps_tool.py` can't install all the apps.
 - Python 3 with pyserial: `pip install pyserial` (Windows: `py -m pip install pyserial`)
 - A Baofeng programming cable, pushed **all the way** into the radio's jack
 - A charged battery
@@ -72,7 +72,7 @@ You want `BOOTLOADER ANSWERED`.
 ## 3. Flash the firmware
 
 ```
-python3 tools/flash_bf.py release/firmware.BF PORT 3fbba53639563faa
+python3 tools/flash_bf.py release/firmware.BF PORT 43be980013fa0608
 ```
 
 The last argument is the start of the file's SHA-256 (see `release/SHA256SUMS`); the tool refuses a
@@ -82,7 +82,7 @@ The bootloader and the radio's calibration area are never written.
 
 ## 4. Install the apps
 
-Turn the radio on normally and leave it on its main screen. Then install all sixteen apps in one
+Turn the radio on normally and leave it on its main screen. Then install all 24 apps in one
 go (on Windows, put it all on one line without the `\`):
 
 ```
@@ -94,20 +94,35 @@ python3 tools/cps_tool.py PORT app \
   8 release/apps/8-fm-radio.app 9 release/apps/9-freq-copy.app \
   10 release/apps/10-fox-hunt.app 11 release/apps/11-repeater-finder.app \
   12 release/apps/12-band-scan.app 13 release/apps/13-activity-log.app \
-  14 release/apps/14-messages.app 15 release/apps/15-signal-chart.app
+  14 release/apps/14-messages.app 15 release/apps/15-signal-chart.app \
+  16 release/apps/16-pmr446.app 17 release/apps/17-cw-trainer.app \
+  18 release/apps/18-tone-call.app 19 release/apps/19-calculator.app \
+  20 release/apps/20-radio-calc.app 21 release/apps/21-timer.app \
+  22 release/apps/22-radio-guide.app 23 release/apps/23-snake.app
 ```
 
-Each app is read back and checked after it's written. Slots 9–15 need the v1.1 firmware or later:
-flash it first.
+Each app is read back and checked after it's written. Flash the firmware first: slots 16–31 need v2.0 or
+later, slots 9–15 v1.1 or later. Older firmware refuses them (`RADIO REFUSED … error 02`) and changes nothing.
 
-**Updating from v1.1.6:** flash the new firmware, then install slots 4, 10 and 15 again.
+**Slots 16–31 replace the factory's Chinese font.** They're in the part of the memory chip where the factory
+firmware kept that font. Kestrel doesn't use it, and there's no factory firmware to go back to, so nothing is
+missing afterwards. If you'd still like to keep a copy, save it before you install an app there (it only reads,
+and takes a few minutes):
 
-**Updating from v1.1.5:** flash the new firmware, then install slots 4, 6, 10 and 15 again.
+```
+python3 tools/cps_tool.py PORT dump 10000 80000 my-backup/factory-font.bin
+```
 
-**Updating from v1.1.4:** flash the new firmware, then install these eleven
-apps again: slots 3–7, 9–13 and 15 in the command above. To keep it simple, you can also install all sixteen.
+**Updating:** flash the new firmware, then install the new apps (slots 16–23) and the ones that changed since your
+version. Installing all 24 again is fine too.
 
-**Updating from anything older:** flash the new firmware, then install all sixteen apps again.
+| From | Slots to install |
+|---|---|
+| v1.1.7 | 16–23 |
+| v1.1.6 | 4, 10, 15 and 16–23 |
+| v1.1.5 | 4, 6, 10, 15 and 16–23 |
+| v1.1.4 | 3–7, 9–13, 15 and 16–23 |
+| Anything older | All 24 |
 
 If you changed the order of your apps, use your own slot numbers. Channels and settings stay on the radio.
 

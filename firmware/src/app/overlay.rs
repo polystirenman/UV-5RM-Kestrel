@@ -361,7 +361,7 @@ fn leave_app(app: &mut App, syst: &mut SYST) {
         HANDOFF_LEN = 0;
         ARENA_EXT = 0;
     }
-    app.mode = Mode::AppMenu;
+    super::launcher::open(app);
     unsafe {
         APP_TX_ENABLED = false;
         APP_HOLDS_RX = false;

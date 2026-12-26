@@ -26,6 +26,13 @@ from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M4
 FLASH_BASE, IMAGE_BASE, RAM_BASE = 0x0800_0000, 0x0800_1000, 0x2000_0000
 NOR_SIZE = 0x40_0000
 SLOT_BASE, SLOT_SIZE = 0x14_C000, 0x8000
+
+
+def slot_addr(slot):
+    first, base = (0, SLOT_BASE) if slot < 9 else (9, 0x1B_0000) if slot < 16 else (16, 0x1_0000)
+    return base + (slot - first) * SLOT_SIZE
+
+
 W, H = 160, 128
 
 # Keypad: (phase, column). Phase 0 = no column driven (keys wired straight to
@@ -345,8 +352,7 @@ class Radio:
     def install_app(self, slot, path):
         data = open(path, "rb").read()
         assert data[:4] == b"OVL1" and len(data) <= SLOT_SIZE, path
-        # Slots 0-8 in a row; 9-15 (firmware since 2026-12-20) from 0x1B0000.
-        base = SLOT_BASE + slot * SLOT_SIZE if slot < 9 else 0x1B_0000 + (slot - 9) * SLOT_SIZE
+        base = slot_addr(slot)
         self.nor.mem[base:base + SLOT_SIZE] = data.ljust(SLOT_SIZE, b"\xff")
 
     def write_nor(self, addr, data):
@@ -384,9 +390,21 @@ class Radio:
     def snap(self):
         """The screen as of the next idle moment (a whole draw, not half)."""
         self.want_snap, self.snap_fb = True, None
-        while self.snap_fb is None:
+        end = self.t_us + 300_000
+        while self.snap_fb is None and self.t_us < end:
             self.run_ms(1)
-        return self.snap_fb
+        if self.snap_fb is not None:
+            return self.snap_fb
+        # The firmware doesn't idle while the speaker is on: the screen once
+        # it holds still.
+        self.want_snap, last = False, None
+        for _ in range(50):
+            now = list(self.lcd.fb)
+            if now == last:
+                break
+            last = now
+            self.run_ms(5)
+        return now
 
     def rgb(self, fb=None):
         out = bytearray()
