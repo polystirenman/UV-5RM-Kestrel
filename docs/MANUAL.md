@@ -1,6 +1,6 @@
 # Kestrel user manual
 
-For Kestrel v2.0.2 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
+For Kestrel v2.0.3 on the Baofeng UV-5RM. This manual covers everything you do on the radio itself:
 the main screen, the keys, scanning, every setting and all 24 apps. To install the
 firmware, use the [web flasher](https://polystirenman.github.io/UV-5RM-Kestrel/web/) in your browser, or the Python tools
 in [INSTALL.md](INSTALL.md).
@@ -448,7 +448,8 @@ no clock battery: the clock starts unset at every power-on.
   the voltage.
 - **Battery saver** (hold **3**, levels 1–4) lets the receiver sleep in short spells when nothing
   is heard for a while; `PS` shows in the status bar. Higher levels sleep longer and may miss the
-  start of a call.
+  start of a call. With VOX on the radio stays awake, since it has to listen for your voice, so the
+  battery runs down faster.
 - **Backlight** (hold **6**): always on, or off after 5–20 seconds without a key.
 
 ### Flashlight
@@ -654,7 +655,7 @@ installed.
 | Field | Notes |
 |---|---|
 | Freq | Typed in MHz digits (MENU ends, EXIT deletes a digit) |
-| Shift, Offset | Repeater shift and offset |
+| Shift, Offset | Repeater shift and offset. Shift **RX only** makes the channel receive only: it has no transmit frequency |
 | RX tone, TX tone | CTCSS / DCS; **0** sets OFF |
 | Power, W/N | |
 | Scan | In the scan list or not |

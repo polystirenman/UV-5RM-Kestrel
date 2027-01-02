@@ -133,10 +133,8 @@ pub extern "C" fn app_entry(api: &Api, ev: AppEvent) -> AppResult {
         AppEvent::Key { id, kind } => key(api, id, kind),
         AppEvent::Tick { .. } => tick(api),
         AppEvent::Draw => draw(api),
-        AppEvent::Leave => {
-            quiet(api);
-            AppResult::Continue
-        }
+        // Closed by the side key or the power switch: kept as on EXIT.
+        AppEvent::Leave => out(api, s(), AppResult::Continue),
     }
 }
 

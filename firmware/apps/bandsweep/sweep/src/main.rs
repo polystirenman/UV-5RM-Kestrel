@@ -149,8 +149,9 @@ pub extern "C" fn app_entry(api: &Api, ev: AppEvent) -> AppResult {
         AppEvent::Key { id, kind } => key(api, id, kind),
         AppEvent::Tick { .. } => tick(api),
         AppEvent::Draw => draw(api),
+        // Switched off in here: kept as on EXIT.
         AppEvent::Leave => {
-            tidy(api);
+            let _ = leave(api, state());
             AppResult::Continue
         }
     }

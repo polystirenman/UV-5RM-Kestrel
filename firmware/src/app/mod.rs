@@ -610,6 +610,7 @@ impl<'a> App<'a> {
 
     pub fn poll_power_save(&mut self, syst: &mut SYST) {
         if self.settings.save_level == 0
+            || self.settings.vox_switch
             || self.mode != Mode::Standby
             || self.transmitting
         {
@@ -1153,7 +1154,7 @@ impl<'a> App<'a> {
                 let mut ch = self.storage.read_channel(num);
                 ch.set_tx_lock(lock);
                 self.storage.write_channel_rmw(num, &ch);
-                self.load_channel_num(num);
+                self.refresh_channel_display(num);
             }
             _ => return false,
         }

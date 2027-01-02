@@ -585,7 +585,9 @@ struct ChannelEdit {
 fn derive_shift(ch: &Channel) -> (u8, u32) {
     let rx = ch.rx_freq_deci_hz();
     let tx = ch.tx_freq_deci_hz();
-    if tx == rx {
+    if ch.tx_freq_bcd == [0xFF; 4] {
+        (3, 0) // receive only: no transmit frequency
+    } else if tx == rx {
         (0, 0)
     } else if tx > rx {
         (1, (tx - rx) * 10)
@@ -599,6 +601,10 @@ fn sync_tx_freq(edit: &mut ChannelEdit) {
     let tx_deci = match edit.sftd {
         1 => rx_deci + edit.offset_hz / 10,
         2 => rx_deci.saturating_sub(edit.offset_hz / 10),
+        3 => {
+            edit.working.tx_freq_bcd = [0xFF; 4];
+            return;
+        }
         _ => rx_deci,
     };
     edit.working.set_tx_freq_deci_hz(tx_deci);
@@ -684,7 +690,8 @@ fn apply(api: &Api, edit: &mut ChannelEdit, field: Field, v: i32) {
 fn adjust(api: &Api, edit: &mut ChannelEdit, field: Field, up: bool) {
     let cur = current_value(api, edit, field);
     let new_val = match field {
-        Field::Sftd | Field::Power => clamp_step(cur, up, 0, 2),
+        Field::Sftd => clamp_step(cur, up, 0, 3),
+        Field::Power => clamp_step(cur, up, 0, 2),
         Field::RxCts | Field::TxCts => {
             wrap_step(cur, up, -1, SUBAUDIO_MAX_INDEX)
         }
@@ -1176,6 +1183,7 @@ fn format_field_value(
                 match edit.sftd {
                     1 => "+",
                     2 => "-",
+                    3 => "RX only",
                     _ => "OFF",
                 },
             );

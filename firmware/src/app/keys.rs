@@ -115,7 +115,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
         app.tone_find = 1;
     }
 
-    if app.dtmf_dial.is_some() {
+    if app.dtmf_dial.is_some() && !app.key_lock {
         dispatch_dtmf_dial(app, ev);
         return;
     }
@@ -231,7 +231,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
             KeyId::Down => app.step(syst, false),
             _ => {}
         },
-        KeyEventKind::Long => match ev.key {
+        KeyEventKind::Long => { app.pound_fn = false; match ev.key {
             KeyId::Asterisk => {
                 app.key_lock = !app.key_lock;
                 app.toast(super::TOAST_LOCK);
@@ -258,7 +258,7 @@ fn dispatch_standby(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
                 keyfn::invoke(app, syst, func);
             }
             _ => {}
-        },
+        } },
         _ => {}
     }
 }

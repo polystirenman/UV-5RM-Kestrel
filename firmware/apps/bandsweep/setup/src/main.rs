@@ -111,7 +111,9 @@ pub extern "C" fn app_entry(api: &Api, ev: AppEvent) -> AppResult {
             draw(api, st);
             AppResult::Continue
         }
+        // Switched off in here: kept as on EXIT.
         AppEvent::Leave => {
+            st.r.store(api);
             tidy(api);
             AppResult::Continue
         }

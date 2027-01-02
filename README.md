@@ -15,7 +15,7 @@ checking, backing up and flashing the radio and installing the apps, and it can 
 or Edge on a computer, and a Baofeng programming cable.
 
 > **Flashing can't be undone.** No copy of the factory firmware is known for this hardware, so
-> there's no way back to stock. A bad flash could brick it. Kestrel has been tested on one radio. Use it at
+> there's no way back to stock. A bad flash could brick it. Each release is tested on one radio. Use it at
 > your own risk. To use CHIRP afterwards, load [Kestrel's own driver](#program-it-with-chirp).
 
 <a href="https://polystirenman.github.io/UV-5RM-Kestrel/web/"><img src="docs/screenshots/web-flasher.png" width="700" alt="The web flasher's first step: checking that Kestrel fits your radio"></a>
@@ -46,7 +46,7 @@ This firmware fits only one hardware version. Radios that look the same can have
 
 | Screen says | What to do |
 |---|---|
-| `5RHNRF B` (or `5RHNRF-B`), then `V0.07`, then `FACTORY`; or `5RHNRFB-YP07` on one line | Right hardware, carry on. Kestrel is developed on a radio that shows the first form |
+| `5RHNRF B` (or `5RHNRF-B`), then `V0.07`, then `FACTORY`; or `5RHNRFB-YP07` on one line | Right hardware, carry on. Kestrel is developed on a radio that shows the first form. An owner also reports it working on a UV-5RM Plus without GPS |
 | Anything else | **Don't flash it.** It may boot but not transmit or receive |
 
 ## Main screen
